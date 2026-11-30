@@ -4,7 +4,17 @@ For the Flutter team and anyone calling the API. Swagger has every endpoint with
 
 ## One API, one database
 
-The Admin web and the Flutter app (Staff, Parent and Driver roles) call the same API and read the same tables. There is no separate mobile database. A mobile endpoint is a role-specific view over the same records the admin web edits.
+The Admin web and the Flutter apps call the same API and read the same tables. There is no separate mobile database. A mobile endpoint is a role-specific view over the same records the admin web edits.
+
+The Flutter repo builds three Android apps. Each one carries the Parent section plus its own, and a section the build does not carry is never shown in it:
+
+| App (Android id)                 | Sections it opens (`mobile_apps`)               | Roles                                                         | Routes                                                       |
+| -------------------------------- | ----------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
+| SMS (`com.sms.app`)              | `parent`, `staff`                               | Parent, Teacher, HOD, Gate in-charge, Warden, Assistant warden | `/mobile/parent/*`, `/mobile/teacher/*`                      |
+| SMS Transport (`com.sms.driver`) | `parent`, `driver`, `transport`                 | Parent, Driver, Attendant, Transport in-charge                 | `/mobile/parent/*`, `/mobile/driver/*`, `/mobile/transport/*` |
+| SMS Office (`com.sms.office`)    | `parent`, `office`                              | Parent, AO                                                    | `/mobile/parent/*`, `/mobile/office/*`                       |
+
+All three also use the shared `/auth/*`, `/me/*` and `/files/*` routes. Each app has its own OneSignal app for pushes (see _Push notifications_).
 
 ## Base URL and versions
 
@@ -40,7 +50,7 @@ Send the app on both calls: `"app": "mobile"` in `/auth/otp/request` and `"clien
 
 | `app`              | Who can sign in                                                                           |
 | ------------------ | ----------------------------------------------------------------------------------------- |
-| `mobile` (Flutter) | Users with a Parent, Teacher, HOD, Driver, Attendant, AO, Warden or Assistant warden role |
+| `mobile` (Flutter) | Users with a Parent, Teacher, HOD, Gate in-charge, Warden, Assistant warden, Driver, Attendant, Transport in-charge or AO role |
 | `admin` (web)      | Users with Super admin, Admin, Principal, AO or Transport in-charge                       |
 
 An AO gets `mobile_apps: ["office"]` and opens the **Office** home in the app (see _AO office: wings_ below).
@@ -61,7 +71,9 @@ One person, one sign-in. A number that is both a parent and a teacher signs in o
 ]
 ```
 
-- One entry in `mobile_apps`: open that home directly.
+`mobile_apps` holds any of `parent`, `staff`, `driver`, `office` and `transport`. An app build looks only at the sections it carries (see the table under _One API, one database_): a parent who is also a teacher sees both in SMS, and only Parent in SMS Office.
+
+- One entry the build carries: open that home directly.
 - Two or more: show a chooser once, remember it on the phone, and offer "Switch to Parent / Staff" in the profile menu.
 - Switching needs no new OTP and no new token: the same `access_token` works for `/mobile/parent/*` and `/mobile/teacher/*`.
 
@@ -242,25 +254,11 @@ Show `message` to the user. Use `error` to decide what to do. Use `errors[].fiel
 
 ## Push notifications
 
-- Register the device after sign-in (or pass `client.fcm_token` in verify): `POST /me/devices` with `fcm_token`, `platform`, `app`. Call it again whenever Firebase gives a new token.
+- Register the device after sign-in (or pass `client.fcm_token` in verify): `POST /me/devices` with `fcm_token`, `platform`, `app`, `onesignal_app_id`. Call it again whenever Firebase gives a new token.
+- `onesignal_app_id` (optional, up to 64 characters) is the OneSignal app of the build that registered the device. SMS, SMS Transport and SMS Office each have their own OneSignal app, and a push sent through the wrong one is dropped, so the server sends every push through the app its device gave. A device without it uses the default `ONESIGNAL_APP_ID`. The server needs a REST key for every app id in `ONESIGNAL_APPS` (`app-id:rest-key` pairs, comma separated); a push to an app id with no key fails with `No REST API key configured for this OneSignal app`.
 - Remove on sign-out: handled by `POST /auth/logout`. To remove a token alone: `DELETE /me/devices?fcm_token=...`.
 - Push `data` always has `notification_id`, `category` and `template`, plus the values used in the message (for example `bus`, `stop`, `minutes`). Use `category` to open the right screen.
 - The notification centre is `GET /me/notifications` (in-app copy of every message), `GET /me/notifications/unread-count`, `PATCH /me/notifications/{id}/read` and `POST /me/notifications/read-all`.
-- `app` in push `data` (`parent`, `staff`, `driver`) names the app the message belongs to; the app switches to that role before opening it. Templates that go to more than one kind of user (`BUS_SWAPPED` to parents and crew, `STAFF_LEAVE_STATUS` to teachers and crew) carry the right `app` per person and show in every app's inbox.
-
-**Driver app push routing.** Check in this order:
-
-| Push | Opens |
-| --- | --- |
-| `SOS_*`, `TRANSPORT_INCIDENT*`, or any `category: alert` | Safety tab (SOS status) |
-| `CREW_DOCUMENT_EXPIRY*`, `CREW_BLOCKED` | Me tab → My documents |
-| `BUS_DOCUMENT_EXPIRY*` | Bus tab → bus papers |
-| `FUEL_ENTRY_REVIEWED` (`fuel_id`) | Bus tab, fuel entries |
-| `PRE_TRIP*`, `VEHICLE_*`, `BUS_PROBLEM*` | Bus tab |
-| `STAFF_LEAVE_STATUS` (`leave_id`) | My leave (duty) |
-| `GATE_EARLY_LEAVE_BUS` | My students, early-leave filter |
-| any other `category: transport` (`TRIP_NOT_BOARDED`, `STUDENTS_LEFT_ON_BUS`, `BUS_RIDER_CHANGED`, `BUS_SWAPPED`, `BUS_OPT_OUT`, `BUS_PICKUP_PERSON`, …) | The running trip; Home when no trip runs |
-| anything else | Home |
 
 ## Which school
 
@@ -523,7 +521,7 @@ Then save the file id with `PUT /mobile/teacher/signature` or `PUT /mobile/paren
 
 ### Teacher feedback
 
-**Settings (admin web).** `GET`/`PUT /admin/feedback/settings` `{ teacher_rating_enabled, teacher_rating_months: 1|2|3|6|12, student_feedback_enabled }` (permission `feedback.manage` to save, `feedback.view` to read). Rating windows start on the first day of the academic year and last `teacher_rating_months`; `cycle` is today's window and `term` is today's term (id 0 = the whole year when the school has no terms).
+**Settings (admin web).** `GET`/`PUT /admin/feedback/settings` `{ teacher_rating_enabled, teacher_rating_months: 1|2|3|6|12, teacher_rating_period: months|term|year, teacher_rating_min_responses: 1-50, student_feedback_enabled }` (permission `feedback.manage` to save, `feedback.view` to read). With `teacher_rating_period` `months` (default) windows start on the first day of the academic year and last `teacher_rating_months`; `term` makes the window the current term (rating closes outside a term); `year` makes it the whole year. A teacher's `GET /mobile/teacher/ratings` returns `min_responses` and hides `average_stars` and `good_percent` (null) until that many ratings; `cycle` is today's window and `term` is today's term (id 0 = the whole year when the school has no terms).
 
 **Parent rates a teacher (Parent app).** `GET /mobile/parent/children/{id}/teacher-ratings` lists the child's class teacher and subject teachers with `rated` and `my_rating` for this window, plus `enabled`, `months` and `cycle` (hide the Rate button when `enabled` is false or `rated` is true). `POST` the same path `{ teacher_user_id, stars: 1-5, behaviour: "good"|"bad", remark? }` saves it and tells the school admin at once (`TEACHER_RATED`). One rating per parent, child and teacher per window.
 
@@ -759,9 +757,13 @@ Errors are `400 VALIDATION_FAILED` with `field` `items.N.pickup_time` or `items.
 | Call                                                                                                | Use                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /mobile/parent/children/{id}/driver-rating`                                                    | Parent app (Module 2): `driver` (name, photo), `vehicle`, `month`, `can_rate` (false when the child does not use the bus or the bus has no driver), `my_rating` (`rating`, `tags`, `comment`, `updated_at`) and `tags` (the chips: code, label, positive)                                                                                                    |
-| `PUT /mobile/parent/children/{id}/driver-rating`                                                    | `{ "rating": 1-5, "tags"?: ["safe_driving", "on_time"], "comment"? }`. For 1 or 2 stars pick a complaint chip (`rash_driving`, `late`, `rude`, `uses_phone`) or write a comment, else 400 `VALIDATION_FAILED` on `comment`. 400 `NOT_ON_BUS`, `NO_DRIVER`. A new 1 or 2 star rating sends `DRIVER_LOW_RATING` (in-app) to admins and the transport in-charge |
-| `GET /admin/transport/driver-ratings/summary`                                                       | Each driver of an active bus (and anyone rated): `average`, `count`, `month_average`, `month_count`, `low_count`, `distribution` (1 to 5 star counts) and `top_tags`. Lowest average first. Permission `fleet.view`                                                                                                                                          |
+| `PUT /mobile/parent/children/{id}/driver-rating`                                                    | `{ "rating": 1-5, "tags"?: ["safe_driving", "on_time"], "comment"? }`. For 1 or 2 stars pick a complaint chip (`rash_driving`, `late`, `rude`, `uses_phone`) or write a comment, else 400 `VALIDATION_FAILED` on `comment`. 400 `NOT_ON_BUS`, `NO_DRIVER`. A new 1 or 2 star rating sends `DRIVER_LOW_RATING` (in-app) to admins, the transport in-charge and the AO |
+| `GET /admin/transport/driver-ratings/summary`                                                       | Each driver of an active bus (and anyone rated): `average`, `count`, `month_average`, `month_count`, `low_count`, `distribution` (1 to 5 star counts) and `top_tags` (every chip picked, with its count). Lowest average first. Permission `fleet.view`                                                                                                                                          |
 | `GET /admin/transport/driver-ratings?driver_user_id&vehicle_id&rating&low=true&from&to&search&sort` | The ratings with driver, bus, student, parent, chips and comment. search: driver, parent or student name, or comment. sort: `updated_at` (default), `created_at`, `rating`                                                                                                                                                                                   |
+| `GET` / `PUT /admin/transport/driver-ratings/settings` | `{ low_rating_max: 2 or 3 (default 2), min_responses: 1-50 (default 3) }`. Read needs `fleet.view`, save needs `fleet.ratings` (transport in-charge, AO, school admin). `low_rating_max` decides which ratings need a reason, the `low` filter, `low_count`, `month_low` and the alert. Summary rows also carry `needs_attention` (this month's average at or below the line) |
+| `GET /mobile/office/rated-drivers?search&needs_attention=true` | Office app (Module 2): `{ total, needs_attention_count, items }`; each item is the admin driver summary row (`driver`, `vehicle`, `average`, `count`, `month_average`, `month_count`, `low_count`, `distribution`, `top_tags`, `needs_attention`). Lowest average first, drivers without ratings last. search matches driver, bus name or registration. Open a driver with `GET /mobile/office/drivers/{userId}` |
+| `GET` / `PUT /mobile/office/driver-rating-settings` | Office app (Module 2): same `{ low_rating_max, min_responses }` as the admin settings, plus `can_edit` on read (true with permission `fleet.ratings`). Save needs `fleet.ratings` (403 otherwise) |
+| `GET /mobile/driver/ratings` | Driver app (Module 5), role DRIVER: anonymous `count`, `enough`, `average`, `month_average`, `month_count`, `distribution`, `top_tags` (every chip picked, with its count); no parent, student or comment. Averages are null until `count` reaches `min_responses` |
 | `GET /admin/transport/driver-ratings/insights`                                                      | `average`, `count`, `month_count`, `month_low`, `drivers_rated`                                                                                                                                                                                                                                                                                              |
 
 **Bus pass (digital).** Every student with a bus stop gets one pass a year (`pass_no` like `TZMS-BP-2026-0042`, `valid_from` = year start, `valid_until` = the settings date or the year end). State:
@@ -2520,11 +2522,11 @@ Swagger tag `Admin · Transport operations`; permission `fleet.view` (resolve ne
 
 ## Transport in-charge app (Transport app, `/mobile/transport/*`)
 
-The transport in-charge signs in to the Transport app (`client.app: "mobile"`). `/me.mobile_apps` gives `transport` (label "Transport in-charge") for the role `TRANSPORT_INCHARGE`, opened like the AO's `office`. Every route needs that role; reads need `fleet.view`, acknowledge needs `fleet.manage`. Swagger: `/api/docs/mobile/transport` (Modules 1 to 3).
+The transport in-charge signs in to the Transport app (`client.app: "mobile"`). `/me.mobile_apps` gives `transport` (label "Transport in-charge") for the role `TRANSPORT_INCHARGE`, opened like the AO's `office`. Every route needs that role; reads need `fleet.view`; acknowledge, resolve, clear, allow and approve need `fleet.manage`. Swagger: `/api/docs/mobile/transport` (Modules 1 to 5).
 
 | Route | What it gives |
 |---|---|
-| `GET /mobile/transport/home?date=` | `trips` (`total`, `not_started`, `running`, `delayed`, `completed`), `drivers` (`checked_in`, `total`, `late`), `sos[]` (open or acknowledged), `exceptions[]` (top 5 of the board), `students` (the students-today summary), `papers` (`expired`, `due_soon` in 30 days, `items[]` the ten most urgent bus and crew papers), `fuel_pending`, `leaves_pending`, `crew_on_leave[]` (drivers and attendants on approved leave that day, `StaffLeaveDto`) |
+| `GET /mobile/transport/home?date=` | `trips` (`total`, `not_started`, `running`, `delayed`, `completed`), `drivers` (`checked_in`, `total`, `late`), `sos[]` (open or acknowledged), `exceptions[]` (top 5 of the board), `students` (the students-today summary), `papers` (`expired`, `due_soon` in 30 days, `items[]` the ten most urgent bus and crew papers), `fuel_pending`, `leaves_pending`, `crew_on_leave[]` (drivers and attendants on approved leave that day, `StaffLeaveDto`), `ops` (optional, added for the Module 4 and 5 tiles): `{ open_incidents, pre_trip_failures, late_trips, open_alerts, passes_on_hold, maintenance_overdue }` (numbers; `pre_trip_failures` and `late_trips` are for `date`, `open_alerts` = open + acknowledged) |
 | `GET /mobile/transport/trips?date=` | The operations board (same as `GET /admin/transport/operations`) |
 | `GET /mobile/transport/students-today?date=` | Same as `GET /admin/transport/students-today` |
 | `GET /mobile/transport/buses` | Paginated `VehicleDto` (crew, seats, road-worthiness, expiries) |
@@ -2535,6 +2537,34 @@ The transport in-charge signs in to the Transport app (`client.app: "mobile"`). 
 | `GET /mobile/transport/fuel` | Fuel entries waiting for review |
 | `GET /mobile/transport/leaves?status=waiting\|approved\|rejected` | Driver and attendant leave requests (`StaffLeaveDto[]`), waiting by default |
 | `POST /mobile/transport/leaves/{id}/decision` | `{ status: approved\|rejected, note? }`, final; a note is needed to reject. 403 `NOT_CREW_LEAVE` for anyone else's leave, `NOT_APPROVER`; 409 `LEAVE_NOT_PENDING` |
+
+### Module 4: Operations & safety, Module 5: Reports
+
+All under `/mobile/transport`. Dates are `YYYY-MM-DD` and default to today; months are `YYYY-MM` and default to this month (400 `VALIDATION_FAILED` otherwise). Times are `timestamptz` in +05:30. Lists marked *paginated* return `{ items, total, page, limit, total_pages, has_next }` (`page`, `limit` max 100).
+
+| Route | Response `data` |
+|---|---|
+| `GET incidents?status=open\|resolved&type=&vehicle_id=&search=&page=&limit=` | *paginated* `IncidentDto` (same as `GET /admin/transport/incidents`): `{ id, type (breakdown\|accident\|injury\|medical\|misbehaviour\|fight\|other), description, status (open\|resolved), vehicle: { id, name } \| null, trip_id, reported_by: { id, name }, students: [{ id, name }], photos: [{ id, url }], lat, lng, occurred_at, resolved_by: { id, name } \| null, resolved_at, resolution_note }` |
+| `GET incidents/insights` | `{ open, today, this_month, breakdowns }` |
+| `GET incidents/{id}` | one `IncidentDto` (shape above). 404 `INCIDENT_NOT_FOUND` |
+| `POST incidents/{id}/resolve` | body `{ note }` (3 to 1000). Returns `IncidentDto`; the reporting driver is told. 409 `INCIDENT_RESOLVED` |
+| `POST buses/{id}/allow-today` | body `{ reason }`. Lets a bus that is not road-worthy run today only (ends at midnight). Returns `AllowedTodayDto` `{ on_date, reason, by: { id, name } | null, at }` (same as `POST /admin/transport/vehicles/{id}/allow-today`). 404 |
+| `POST crew/{id}/approve-duty` | no body. `id` is the same id as `GET crew/{id}`. Returns the same shape as `GET crew/{id}`: `{ crew: CrewDetailDto, rating \| null }`. 400 `CREW_NOT_CLEAR` (failing checks listed), 400 `CREW_INACTIVE`, 404 |
+| `GET live` | `{ telematics_available, counts: { total, moving, stopped, offline, no_data, on_trip }, buses: [{ bus_id, bus_name, registration_no, state (moving\|idle\|parked\|offline\|no_data), online, lat, lng, speed, heading, last_seen_at, stopped_since, position_source (telematics\|trip\|null), trip: { trip_id, route_id, route_name, direction (pickup\|drop), started_at, current_stop, delay_minutes } \| null }] }`. Active buses of my school only. `stopped` = idle + parked. **Telematics down:** still 200 with `telematics_available: false`, every `state: no_data`, `online: false`, and `lat`/`lng`/`speed` from the running trip's last saved position (`position_source: trip`) or null. (`GET /admin/fleet/live` instead returns 503 `TELEMATICS_UNAVAILABLE`.) |
+| `GET trips/late?date=` | `{ date, counts: { late, not_started, missed_stops }, items: [{ trip_id \| null, route_id, route_name, direction (pickup\|drop), bus_id \| null, bus_name \| null, driver_name \| null, driver_mobile \| null, scheduled_start ('HH:mm' \| null), started_at \| null, delay_minutes, status, missed_stops }] }`, most delayed first. Built from the operations board. Threshold **10 min** against `scheduled_start` (first stop time): `not_started` = no trip yet 10+ min after it (`delay_minutes` = minutes since then; for an earlier date counted to 23:59; a future date never lists it); `late_start` = started 10+ min after it; `running_late` = running with a reported delay of 10+ min (wins over `late_start`); `missed_stops` = completed with skipped stops (`missed_stops` = their count). `counts.late` = `late_start` + `running_late` |
+| `GET pre-trip-checks?date=` | `{ date, counts: { failed, blocked, cleared }, items: PreTripCheckDto[] }`: only checks with at least one item not OK. Item: `{ id, vehicle: { id, registration_no, name }, check_date, checked_by, items: [{ item, label, ok, note, critical }], odometer_km, failed_count, critical_failed, blocked, ticket_id, photo_file, cleared_by, cleared_at, clear_note, created_at }`. `blocked` = critical item not OK and not cleared |
+| `POST pre-trip-checks/{id}/clear` | body `{ note }` (3 to 300). Returns `PreTripCheckDto`. 409 `CHECK_NOT_BLOCKED`, 404 `CHECK_NOT_FOUND` |
+| `GET driver-attendance?date=` | `[{ driver: { id, name }, mobile, vehicle: { id, name } \| null, duty: DutyDto \| null }]` (same as `GET /admin/transport/driver-attendance`). `duty` null = not checked in; `duty.late_minutes > 0` = late; `duty` has `check_in_at`, `check_in_place`, `check_in_photo_url`, `reporting_time`, `attendant_present`, `check_out_at` |
+| `GET driver-attendance/month?month=` | `{ month, items: [{ user_id, name, role (driver\|attendant), days_present, late_days, absent_days, leave_days }] }`, drivers first. A bus day is a day the school ran at least one trip, up to today. `absent_days` = bus days with no check-in and no approved leave. `leave_days` counts approved leave inside the month (half day = 0.5) |
+| `GET alerts?type=&status=&search=&page=&limit=` | *paginated* `AlertDto` (same as `GET /admin/fleet/alerts`). `type` = alert kind (`sos`, `overspeed`, `harsh_braking`, `idle`, `route_deviation`, `vehicle_fault`, `other`); `status` = `open\|acknowledged\|resolved` |
+| `GET alerts/insights` | `{ open, sos_active, high_active, acknowledged, resolved_today, raised_today, active_by_kind: { <kind>: count } }` |
+| `POST alerts/{id}/acknowledge` | no body. Returns `AlertDto`. 409 when already acknowledged or resolved |
+| `POST alerts/{id}/resolve` | body `{ resolution_note }` (3 to 500). Returns `AlertDto` |
+| `GET bus-requests?date=` | view only (they apply by themselves, nothing to approve): `{ date, opt_outs: [{ id, student: { id, name, class_section }, route_name, bus_name, mode (pickup\|drop), reason \| null, created_at }], pickup_persons: [{ id, student: { id, name, class_section }, route_name, bus_name, name, mobile, relation \| null, photo_url \| null }] }`. One opt-out row per trip (a child skipping both has two rows). `bus_name` is the bus on that route that day (swaps included) |
+| `GET passes-on-hold?page=&limit=` | *paginated* `BusPassDto` with `state = on_hold` (same items as `GET /admin/transport/bus-passes`) |
+| `GET ratings` | `{ summary: DriverRatingSummaryDto[] (same as GET /admin/transport/driver-ratings/summary), recent: DriverRatingDto[] }`. `recent` = the 20 latest ratings, sorted lowest rating first |
+| `GET maintenance-due` | `{ counts: { overdue, due_soon }, items: [{ bus_id, bus_name, registration_no, task, due_on \| null, due_km \| null, status (overdue\|due_soon), days_left \| null }] }`, overdue first then soonest. From the active service rules of active buses (`/admin/fleet/schedules`). `overdue` = date or km passed; `due_soon` = due within **30 days or 1000 km** (fixed for the app; the admin web uses the school's own window) |
+| `GET summary?month=` | `{ month, trips_run, trips_on_time, on_time_percent, incidents, leave_days, fuel: { litres, cost, km_per_litre \| null }, buses: [{ bus_id, bus_name, trips_run, on_time_percent, litres, cost, km_per_litre \| null, incidents }] }`. A trip is on time when it started less than 10 min after its first stop time and its reported delay is under 10 min; handed-over trips count once. `on_time_percent` has one decimal and is 0 when nothing ran. Fuel = approved entries filled that month; a bus's `km_per_litre` is the fill-to-fill figure of the mileage report, the fleet figure is weighted by litres. `leave_days` = approved driver and attendant leave days in the month |
 
 Check-in, check-out, my attendance and my own leave use `/me/staff/*` like any staff member.
 
