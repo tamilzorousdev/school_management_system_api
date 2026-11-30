@@ -11,7 +11,8 @@ import { Namespace, Socket } from 'socket.io';
 import { AppException, AuthUser } from '@app/common';
 import { PERMISSIONS, ROLES } from '../access/access.catalog';
 import { AccessService } from '../access/access.service';
-import { TokenService } from '../auth/token.service';
+import { AccessPayload, TokenService } from '../auth/token.service';
+import { expiryDelayMs, sameSession } from './live-auth';
 import { BoardingDto } from './dto/boarding.dto';
 import { AlertDto } from './dto/fleet-alert.dto';
 import { TransportTrip } from './entities/transport-trip.entity';
@@ -21,7 +22,10 @@ export const LIVE_NAMESPACE = '/live';
 
 interface SocketData {
   user?: AuthUser;
+  expiry?: NodeJS.Timeout;
 }
+
+type Verified = { user: AuthUser; payload: AccessPayload & { exp?: number } };
 
 type Ack = { ok: true; room: string } | { ok: false; error: string; message: string };
 
@@ -50,9 +54,12 @@ export class LiveGateway implements OnGatewayInit {
 
   afterInit(server: Namespace): void {
     server.use((socket, next) => {
-      this.authenticate(socket)
-        .then((user) => {
+      Promise.resolve()
+        .then(() => this.authenticate(this.tokenFrom(socket)))
+        .then(({ user, payload }) => {
           (socket.data as SocketData).user = user;
+          this.expireAt(socket, payload.exp);
+          socket.on('disconnect', () => clearTimeout((socket.data as SocketData).expiry));
           next();
         })
         .catch((error: unknown) => {
@@ -65,21 +72,58 @@ export class LiveGateway implements OnGatewayInit {
     });
   }
 
-  private async authenticate(socket: Socket): Promise<AuthUser> {
-    const payload = await this.tokens.verifyAccess(this.tokenFrom(socket));
+  @SubscribeMessage('auth.refresh')
+  async refresh(@ConnectedSocket() socket: Socket, @MessageBody() body: { token?: string }): Promise<Ack> {
+    const data = socket.data as SocketData;
+    try {
+      const token = String(body?.token ?? '').replace(/^Bearer\s+/i, '');
+      if (!token) throw AppException.unauthorized('Send { "token": "<new access token>" }', 'TOKEN_MISSING');
+      const { user, payload } = await this.authenticate(token);
+      if (!sameSession(data.user, payload)) {
+        throw AppException.unauthorized('This token is for another session', 'TOKEN_INVALID');
+      }
+      data.user = user;
+      this.expireAt(socket, payload.exp);
+      return { ok: true, room: 'auth' };
+    } catch (error) {
+      const response =
+        error instanceof AppException ? (error.getResponse() as { code?: string; message?: string }) : null;
+      return { ok: false, error: response?.code ?? 'TOKEN_INVALID', message: response?.message ?? 'Sign in again' };
+    }
+  }
+
+  private expireAt(socket: Socket, exp: number | undefined): void {
+    const data = socket.data as SocketData;
+    clearTimeout(data.expiry);
+    const delay = expiryDelayMs(exp, Date.now());
+    if (delay === null) return;
+    data.expiry = setTimeout(() => {
+      socket.emit('auth.expired', {
+        error: 'TOKEN_EXPIRED',
+        message: 'Your session has expired. Refresh the token and connect again.',
+      });
+      socket.disconnect(true);
+    }, delay);
+  }
+
+  private async authenticate(token: string): Promise<Verified> {
+    const payload = (await this.tokens.verifyAccess(token)) as AccessPayload & { exp?: number };
     await this.tokens.activeSession(payload.sid, payload.sub);
     const access = await this.access.load(payload.sub);
     if (!access || access.user.status !== 'active' || access.user.deleted_at) {
       throw AppException.unauthorized('Your account is not active', 'ACCOUNT_INACTIVE');
     }
     return {
-      id: access.user.id,
-      session_id: payload.sid,
-      school_id: access.user.school_id,
-      name: access.user.name,
-      mobile: access.user.mobile,
-      roles: access.roles.map((role) => role.code),
-      permissions: access.permissions,
+      payload,
+      user: {
+        id: access.user.id,
+        session_id: payload.sid,
+        school_id: access.user.school_id,
+        name: access.user.name,
+        mobile: access.user.mobile,
+        roles: access.roles.map((role) => role.code),
+        permissions: access.permissions,
+      },
     };
   }
 
