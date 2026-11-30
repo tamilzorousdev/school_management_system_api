@@ -2039,6 +2039,26 @@ Notifications (push, category `announcement`, data `event_id`): `EVENT_PUBLISHED
 
 Office: `GET /admin/events` (month view with `from` / `to`; `status`, `class_id`, `upcoming`, search; sort `event_date`, `title`), `GET /admin/events/insights`, `POST /admin/events` (`publish: true` to tell parents now), `GET`/`PATCH`/`DELETE /admin/events/{id}`, `POST .../publish`, `POST .../cancel` `{ reason }`, and `GET .../responses` (every invited student with `response` or `no_response`, who replied and when, parent mobile; filters `response`, `class_id`, search). Each event has `counts` (`invited`, `attending`, `not_attending`, `maybe`, `no_response`). Permissions `events.view` and `events.manage` (Principal, AO; school admin has all).
 
+## Online classes (teacher + parent)
+
+A teacher creates a Google Meet link themselves (outside the app), schedules an online class around it and shares it with a section or chosen students. The app shows a Join button that opens the link externally; this API never creates, hosts or ends the meeting itself. Not connected to the Meetings module (Agora 1:1 video calls) or the admin Academics online-classes routes.
+
+Teacher app (Module 15, Online Classes):
+
+| Call                                                | What it does                                                                                                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /mobile/teacher/online-classes?status=`        | My classes, soonest first. `status` filters `scheduled`, `live`, `completed`, `cancelled`                                                                                                             |
+| `POST /mobile/teacher/online-classes`               | `{ title, scope, section_id?, student_ids?, scheduled_at, meet_link? }`. `scope` is `section` or `students` (up to 60 students, no duplicates). `scheduled_at` is ISO 8601 with offset, must be in the future. `meet_link` is optional at creation; add it later with addLink. 403 `NOT_YOUR_SECTION`; 409 `NO_STUDENTS`                                                     |
+| `GET /mobile/teacher/online-classes/{id}`           | One class with every recipient student                                                                                                                                                                |
+| `POST /mobile/teacher/online-classes/{id}/link`     | `{ meet_link }` adds the link, or replaces an existing one. Only while `status = scheduled`. Flips `link_status` to `ready` and re-notifies parents. 409 `ONLINE_CLASS_WRONG_STATUS`                 |
+| `POST /mobile/teacher/online-classes/{id}/cancel`   | `{ reason? }`. Only while `status = scheduled`. 409 `ALREADY_CANCELLED`, `ONLINE_CLASS_WRONG_STATUS`                                                                                                   |
+
+`meet_link` must start with `https://meet.google.com/` (400 `VALIDATION_FAILED` on `meet_link` otherwise). A class without a link yet shows `link_status: "pending"` and no Join button; once added, `link_status: "ready"`.
+
+Parent app (Module 12, Online Classes): `GET /mobile/parent/children/{id}/online-classes` lists every online class shared for that child, newest first, with `teacher`, `scheduled_at`, `link_status`, `meet_link` (null until ready) and `status`/`cancel_reason`. The app opens `meet_link` externally (`url_launcher`) on Join; hide the button while `link_status` is `pending`.
+
+**Notifications** (push, category `meeting`, `data.screen = "online_class"`, `data.class_id`): `ONLINE_CLASS_SCHEDULED` when shared with a link ready, or `ONLINE_CLASS_SCHEDULED_PENDING` when shared without one yet (two template variants were chosen over one conditional template so each message reads naturally without an awkward "link pending" clause bolted onto a "join now" sentence). `ONLINE_CLASS_LINK_READY` when a pending link is added. `ONLINE_CLASS_REMINDER_TOMORROW` exactly 24 hours before `scheduled_at`, and `ONLINE_CLASS_REMINDER_SOON` exactly 15 minutes before; both fire regardless of `link_status` (a reminder about today's class is still useful even if the link is not ready yet — the app just hides Join). `ONLINE_CLASS_CANCELLED` on cancel. The `online-class-reminders` job runs every 10 minutes and claims each reminder column before sending, so a class is reminded at most once per reminder type even if two runs overlap.
+
 ## Chat (teacher and parent)
 
 **Each academic year starts fresh.** Conversations belong to an academic year. When a new year becomes current, the earlier year's conversations are **soft-deleted** (hidden from the Staff and Parent apps, kept in the database) by an hourly job. Two years after that academic year ends they are **deleted for good** (messages and audit log too). A year created ahead of time is never touched.
