@@ -12,5 +12,6 @@ import { AccountEntry } from './entities/account-entry.entity';
   imports: [TypeOrmModule.forFeature([AccountCategory, AccountEntry]), FeesModule, FilesModule],
   controllers: [AccountCategoriesController, AccountReportsController, AccountEntriesController],
   providers: [AccountsService, AccountsReportsService],
+  exports: [AccountsService],
 })
 export class AccountsModule {}

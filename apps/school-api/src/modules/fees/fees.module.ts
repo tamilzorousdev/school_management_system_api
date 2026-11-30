@@ -85,6 +85,13 @@ import { TransportFeesReportService } from './transport-fees-report.service';
     TransportFeeSyncService,
     TransportFeesReportService,
   ],
-  exports: [FeesService, FeeFinesService, FeeReportsService, TransportFeeSyncService, TransportFeesReportService],
+  exports: [
+    FeeRequestsService,
+    FeesService,
+    FeeFinesService,
+    FeeReportsService,
+    TransportFeeSyncService,
+    TransportFeesReportService,
+  ],
 })
 export class FeesModule {}

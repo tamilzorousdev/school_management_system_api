@@ -260,6 +260,14 @@ const TAGS: [string, string][] = [
     'Gate passes waiting in my wings; approve or reject (first answer wins with the class teacher)',
   ],
   [
+    'Mobile · Office · Module 5: Principal Approvals',
+    'Principal and AO: counts and lists of everything waiting (staff leave, fee requests, expenses, gate passes, inventory, diary, quizzes); approve, or reject with a reason',
+  ],
+  [
+    'Mobile · Office · Module 6: Emergency Broadcasts',
+    'Raise an emergency broadcast from a ready message, and approve or reject the ones waiting for approval',
+  ],
+  [
     'Mobile · Transport · Module 1: Home & Today',
     'Transport in-charge home: trips today, SOS, drivers on duty, bus students today (early leave, not coming, passes on hold), papers expiring, fuel and crew leave waiting',
   ],
@@ -320,7 +328,7 @@ const SIGN_IN_FLOW = `### Mobile app: sign-in and role switch (read first)
 
 One Flutter app for Parent, Staff (teacher) and Driver. One sign-in per person; one token works for every role they have.
 
-1. **Mobile number screen**: \`POST /auth/otp/request\` with \`{ "mobile": "9791543989", "app": "mobile" }\`. A number with no Parent, Teacher, HOD, Driver or Attendant role gets **403 APP_NOT_ALLOWED** and no SMS is sent. Admin-only users (super admin, principal) cannot use the mobile app; an AO gets the \`office\` app. **Android:** also send \`"app_hash": "Xy12AbCd3Ef"\` (the app's 11-character SMS Retriever hash) so the app reads the OTP from the SMS by itself; leave it out on iOS.
+1. **Mobile number screen**: \`POST /auth/otp/request\` with \`{ "mobile": "9791543989", "app": "mobile" }\`. A number with no Parent, Teacher, HOD, Driver or Attendant role gets **403 APP_NOT_ALLOWED** and no SMS is sent. Admin-only users (super admin) cannot use the mobile app; an AO or a Principal gets the \`office\` app. **Android:** also send \`"app_hash": "Xy12AbCd3Ef"\` (the app's 11-character SMS Retriever hash) so the app reads the OTP from the SMS by itself; leave it out on iOS.
 2. **OTP screen**: \`POST /auth/otp/verify\` with \`{ "mobile", "otp", "client": { "app": "mobile", "platform": "android" } }\`. Save \`access_token\` and \`refresh_token\`; read \`data.user.mobile_apps\` and \`data.user.sections\`. **Resend OTP** button (after \`resend_in\` seconds): \`POST /auth/otp/resend\` with the same body as step 1 (including \`app_hash\` on Android); too early gives **429 OTP_RESEND_TOO_SOON**.
 3. **Where to go next** (decide from \`mobile_apps\`):
 
@@ -329,7 +337,7 @@ One Flutter app for Parent, Staff (teacher) and Driver. One sign-in per person; 
 | \`["parent"]\` | Parent home directly, no chooser |
 | \`["staff"]\` | Staff home directly |
 | \`["driver"]\` | Driver home directly |
-| \`["office"]\` | Office home directly (AO) |
+| \`["office"]\` | Office home directly (AO, Principal) |
 | two or more, e.g. \`["staff", "parent"]\` | Chooser screen: one button per item in \`sections\` (use \`label\`), then open that home |
 
 4. **Switch role** later from the profile menu ("Switch to Parent / Staff"): no new OTP and no new token. The same \`access_token\` calls \`/mobile/parent/*\`, \`/mobile/teacher/*\` or \`/mobile/driver/*\`; each endpoint checks the role. Remember the last choice on the phone and call \`GET /me\` on app start to rebuild the chooser.
@@ -448,7 +456,7 @@ const AUDIENCES: AudienceConfig[] = [
     jsonSlug: 'mobile',
     title: 'Tamilzorous School Management API · Mobile app',
     intro:
-      'Routes for the Flutter app (Parent, Staff, Driver, Office and Transport in-charge): `/mobile/parent|teacher|driver|office|transport/*`, plus sign-in, `/me` and files.',
+      'Routes for the Flutter app (Parent, Staff, Driver, Office and Transport in-charge): `/mobile/parent|teacher|driver|office|principal|transport/*`, plus sign-in, `/me` and files.',
     owns: /^\/api\/v\d+\/mobile\//,
   },
   {
@@ -487,8 +495,8 @@ const AUDIENCES: AudienceConfig[] = [
     jsonSlug: 'mobile-office',
     title: 'Tamilzorous School Management API · Mobile · Office App',
     intro:
-      'Routes for the AO (administrative officer) in the mobile app: Modules 1 to 4 (home and wings, classes and students, student history, gate pass approvals), plus sign-in, `/me` and files. A wing AO sees only their wings; the head AO sees the whole school.',
-    owns: /^\/api\/v\d+\/mobile\/office\//,
+      'Routes for the AO (administrative officer) and the Principal in the mobile app: Modules 1 to 6 (home and wings, classes and students, student history, gate pass approvals, principal approvals, emergency broadcasts), plus sign-in, `/me` and files. A wing AO sees only their wings; the head AO sees the whole school. `/mobile/principal/*` routes open for the Principal and the AO; each approval kind needs its own permission.',
+    owns: /^\/api\/v\d+\/mobile\/(office|principal)\//,
     stripPrefix: 'Mobile · Office · ',
   },
   {
@@ -680,9 +688,9 @@ const SWAGGER_CUSTOM_JS = `
         className: 'office-group',
         inGroupClass: 'in-group-office',
         icon: '🏫',
-        title: 'Mobile · Office App (AO)',
-        badge: '4 Modules',
-        desc: 'Home and wings, Classes and students, Student history, Gate pass approvals',
+        title: 'Mobile · Office App (AO and Principal)',
+        badge: '6 Modules',
+        desc: 'Home and wings, Classes and students, Student history, Gate pass approvals, Principal approvals, Emergency broadcasts',
         match: function(tag) { return tag.indexOf('Office') !== -1 && tag.indexOf('Admin') === -1; }
       },
       {
