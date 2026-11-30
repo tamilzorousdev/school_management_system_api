@@ -664,8 +664,8 @@ Crew are staff rows whose user has the `DRIVER` or `ATTENDANT` role. Permission 
 
 | Call                                                                                                    | Use                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/crew`                                                                                       | List. Filters: `role` (`driver`/`attendant`), `duty_status` (`pending`/`approved`/`blocked`), `expiry_state` (`expired`/`due_soon`/`missing`), `vehicle_id`, `unassigned`, `status`. Search: name, mobile, employee no, licence no, badge no. Sort: `name`, `employee_no`, `licence_expiry`, `joining_date`, `created_at`  |
-| `GET /admin/crew/insights`                                                                              | `{ drivers, attendants, approved, pending, blocked, due_soon, unassigned }`                                                                                                                                                                                                                                                |
+| `GET /admin/crew`                                                                                       | List. Filters: `role` (`driver`/`attendant`), `duty_status` (`pending`/`approved`/`blocked`), `expiry_state` (`expired`/`due_soon`/`missing`), `vehicle_id`, `unassigned`, `status`, `documents_pending` (`true`: a clearance document waits for verification, e.g. a driver's renewal upload). Search: name, mobile, employee no, licence no, badge no. Sort: `name`, `employee_no`, `licence_expiry`, `joining_date`, `created_at`  |
+| `GET /admin/crew/insights`                                                                              | `{ drivers, attendants, approved, pending, blocked, due_soon, unassigned, documents_pending }`                                                                                                                                                                                                                                                |
 | `GET /admin/crew/{id}`                                                                                  | Profile with `checks`, `clear`, `approved_at`/`approved_by`/`approved_until`, `last_reminded_at`/`last_reminded_by`, `documents`                                                                                                                                                                                           |
 | `POST /admin/crew`                                                                                      | `{ role, name, mobile, …, licence_no, licence_type (LMV/HMV/TRANSPORT), licence_issued_on, licence_expiry, badge_no, badge_expiry, medical_fitness_expiry, police_verified_on, police_verification_expiry }`. Licence and badge fields are dropped for attendants. 409 `MOBILE_TAKEN`, `STAFF_EXISTS`, `EMPLOYEE_NO_TAKEN` |
 | `PATCH /admin/crew/{id}`                                                                                | Same fields plus `status`, `left_on`. Changing any licence, badge, medical or police field clears the approval                                                                                                                                                                                                             |
@@ -678,6 +678,8 @@ Crew are staff rows whose user has the `DRIVER` or `ATTENDANT` role. Permission 
 **Checks.** Drivers: driving licence, PSV badge, medical fitness, police verification. Attendants: medical fitness, police verification. A check is clear when its newest document is verified and its date is today or later.
 
 **Duty status.** `pending` until approved; `approved` while every check stays clear; `blocked` when an approved member's check fails (a date passes or a document is rejected). Only approved crew can be put on a bus (`driver_user_id` / `attendant_user_id` field error) or start a trip (403 `CREW_NOT_APPROVED`, unless allowed for today). `GET /admin/transport/drivers` now carries `duty_status`.
+
+**Renewals uploaded by the driver.** A driver or attendant can upload a renewed licence, badge, medical or police copy from the app (`POST /mobile/driver/profile/documents`). It waits as `pending` with the new `expiry_date` and the office gets the push `CREW_DOCUMENT_UPLOADED`. Until it is verified, the newest **verified** copy keeps counting, so the upload does not take the person off duty; the check shows it as `renewal { document_id, status, expiry_date, remarks, uploaded_at }`. Verifying the copy (`…/documents/{documentId}/verify`, `status: verified`) also writes its `expiry_date` into the profile (licence, badge, medical or police expiry). Rejecting it leaves the old copy in force and shows `renewal.status: rejected` with the remarks to the driver. Documents the office adds itself still clear the duty approval, as before.
 
 **Allow for today.** `POST /admin/crew/{id}/allow-today` `{ "reason": "Medical renewal appointment tomorrow" }` (5–255 characters) lets a crew member who is not cleared start trips until midnight. It returns `{ on_date, reason, by, at }` and shows as `allowed_today` on `GET /admin/crew/{id}`. Sending it again the same day replaces the reason. 404 `CREW_NOT_FOUND`.
 
@@ -877,11 +879,11 @@ Bus-history covers trips on the child's current route plus any trip where the ch
 Connect to the namespace `/live` on the API host with `{ auth: { token: "<access_token>" } }`, then:
 
 - `emit('trip.subscribe', { trip_id })` → ack `{ ok: true }`. A parent can follow only a trip their child rides; a driver only their own bus; admins any trip of their school. Otherwise `{ ok: false, error: "FORBIDDEN" }`.
-- Receive `trip.position` `{ trip_id, position: { lat, lng, speed, heading, recorded_at, source } }` every few seconds and `trip.event` `{ trip_id, type, stop, eta_seconds, end_reason }` for `trip.started`, `stop.approaching`, `stop.arrived`, `stop.departed`, `trip.ended`.
+- Receive `trip.position` `{ trip_id, position: { lat, lng, speed, heading, recorded_at, source } }` every few seconds and `trip.event` `{ trip_id, type, stop, eta_seconds, end_reason }` for `trip.started`, `stop.approaching`, `stop.arrived`, `stop.departed`, `stop.skipped`, `trip.ended`, plus `trip.delayed` (`delay_minutes`, `reason`) and `trip.handover` (`new_trip_id`, `new_vehicle`, `reason`: subscribe to `new_trip_id`).
 - `passenger.boarded` / `passenger.alighted` `{ trip_id, boarding_id, student_id, action, method, stop, occurred_at }` on each scan. The fleet room (admin web) also gets `full_name` and `class_section`; trip followers (parents) get only `student_id`.
 - `passenger.undone` `{ trip_id, route_id, vehicle_id, boarding_id, student_id, action }` when the attendant undoes a wrong tap: drop that mark.
 - Admin web: `emit('fleet.subscribe', {})` to get every trip of the school plus `alert.raised` and `alert.updated` (same shape as an alerts centre row).
-- When the access token expires the socket is closed with an `error` event: refresh the token and connect again.
+- When the access token expires the server emits `auth.expired` `{ error: "TOKEN_EXPIRED" }` and disconnects: refresh the token and connect again. To avoid the drop, `emit('auth.refresh', { token: "<new access token>" })` after a refresh → ack `{ ok: true }` (the token must be for the same session, else `{ ok: false, error: "TOKEN_INVALID" }`). A refused handshake carries `data.error` (`TOKEN_EXPIRED`, `TOKEN_INVALID`, `TOKEN_MISSING`, `ACCOUNT_INACTIVE`). The socket runs on the API host and port, so it uses the same TLS as the REST calls; CORS (`CORS_ORIGINS`) only matters for browsers.
 
 **SOS screen in the driver app.** Show the SOS button on the trip screen while a trip runs, and also on the home screen. Trigger it with a 3-second long press or a confirm dialog, never a single tap. Send the phone's `lat`/`lng` with the press. If the request fails, retry until it gets through; a repeat within 2 minutes is safe. Then show a full-screen status: "Sent, waiting for the office" (`open`) or "{acknowledged_by.name} has seen it" (`acknowledged`). Keep sending the location every 15 s, offer **Cancel (false alarm)**, and close the screen when `sos/active` returns `null`. The crew also get the push `SOS_ACKNOWLEDGED` / `SOS_RESOLVED` (category `alert`, `alert_id` in data) and the `/comm` socket event `sos.updated` with the alert. Teachers receive `SOS_ALERT`, `SOS_RESOLVED` and `SOS_CANCELLED` as read-only alert cards in the staff app.
 
@@ -976,6 +978,23 @@ A school is split into **wings** (for example Pre-primary LKG–UKG, Primary 1�
 
 **Office app (Flutter, role AO)**: `GET /mobile/office/home` (`me`, `wings`, `pending_gate_passes`), `GET /mobile/office/dashboard` (same as above), `GET /mobile/office/students/{id}/documents`, `GET /mobile/office/students/{id}/report-card/pdf` (`term_id`/`exam_id` optional; the student response gives it as `report_card_pdf_path`), `GET /mobile/office/wings/{id}/classes`, `/classes/{id}/sections`, `/sections/{id}/students`, `/students/{id}`, `/students/{id}/timeline` (same shapes as above), `GET /mobile/office/gate-passes` (waiting in my wings), `GET /mobile/office/gate-passes/{id}`, `POST /mobile/office/gate-passes/{id}/decision` `{ approve, note? }` (first answer wins with the class teacher: 409 `PASS_ALREADY_DECIDED`). Pushes for the AO carry `role: "office"`. Swagger: `/api/docs/mobile/office`.
 
+
+### Principal approvals and emergency broadcasts (Office app)
+
+The Principal signs in to the Office app (`apps: ["office"]`) and sees the whole school on every `/mobile/office/*` route, like the head AO.
+
+| Call | Use |
+| --- | --- |
+| `GET /mobile/principal/approvals` | `{ total, kinds: [{ kind, label, count }] }` for the kinds I may approve: `staff_leave` (`leave.approve`), `fee_request` (`fees.approve`), `expense` (`accounts.approve`), `gate_pass` (`gate.approve`), `inventory` (`inventory.approve`), `diary` (`diary.moderate`), `quiz` (`exams.manage`) |
+| `GET /mobile/principal/approvals/{kind}?page=&limit=` | Waiting items, oldest first: `{ id, kind, title, subtitle, requested_by, requested_at, amount, status }`. 403 `APPROVAL_NOT_ALLOWED` |
+| `POST /mobile/principal/approvals/{kind}/{id}/approve` | `{ note? }` → `{ kind, id, status }`. Same rules as the admin web; a leave approved by an HOD moves on as `pending_principal` |
+| `POST /mobile/principal/approvals/{kind}/{id}/reject` | `{ reason }` 3–255 characters → `{ kind, id, status }` |
+| `GET /mobile/principal/emergency-broadcasts/templates` · `POST …/preview` · `POST /mobile/principal/emergency-broadcasts` | Raise a broadcast (`emergency.send`); same body as the admin web. Without `emergency.approve` a whole-school or SMS broadcast waits as `pending_approval` |
+| `GET /mobile/principal/emergency-broadcasts?status=pending_approval` · `GET …/{id}` | Broadcasts (`emergency.view`) |
+| `POST /mobile/principal/emergency-broadcasts/{id}/approve` · `…/reject` | `emergency.approve`; reject needs `note`. 409 `NOT_PENDING_APPROVAL` |
+
+Both families allow the roles Principal and AO; each action also needs its permission.
+
 ## Community and identity (students and staff)
 
 Students and staff carry the same optional fields. Send them on `POST/PATCH /admin/students` and `POST/PATCH /admin/staff`; every field is optional, `null` or an empty string clears it, and leaving a field out keeps it.
@@ -1006,9 +1025,24 @@ Shared `/me/staff/*` routes (Swagger tag `Me · Staff profile`, in both docs). 4
 | `GET/POST documents` · `DELETE documents/{id}`                     | Own documents `{ type, title?, file_id }`; new ones are `pending` until the office checks them; a checked one cannot be removed (409 `DOCUMENT_ALREADY_CHECKED`)                                                                        |
 | `GET bank` · `POST bank/reveal`                                    | Accounts with `account_masked` / `pan_masked` and `account_no`/`pan` null; reveal (the View button) returns them in full and is logged. Only the office changes bank details                                                            |
 | `GET/POST check-in`, `POST check-out`, `GET attendance?month=`     | Same as the teacher app                                                                                                                                                                                                                 |
+| `GET/POST missed-punches`, `POST missed-punches/{id}/cancel` | Forgot to check in or out: `{ date, check_in_time?, check_out_time?, reason }` (`HH:mm` school time, at least one; date within the last 30 days, not in the future; check-out after check-in). One open request per day (409 `MISSED_PUNCH_PENDING`); 404 `NOT_STAFF`. See **Missed punches** below |
 | `GET leave-balances`, `GET/POST leaves`, `POST leaves/{id}/cancel` | Same as the teacher app                                                                                                                                                                                                                 |
 
 Payslips: `GET /me/payslips`.
+
+
+### Missed punches
+
+A staff member who forgot to check in or out asks from the app (`/me/staff/missed-punches`, above). The office decides on the web in Staff attendance:
+
+| Call | Use |
+| --- | --- |
+| `GET /admin/staff-attendance/missed-punches` | List (`attendance.view`). Filter `status` (`pending`, `approved`, `rejected`, `cancelled`); search name or mobile; sort `created_at` (default) or `date` |
+| `GET /admin/staff-attendance/missed-punches/insights` | `{ pending, approved_recent, rejected_recent }` (last 30 days) |
+| `POST /admin/staff-attendance/missed-punches/{id}/approve` | `{ note? }` (`attendance.manage`). Writes the times into that day's staff attendance as a manual mark (`late` or `present` from the check-in time against the reporting time; a check-out alone keeps the day's status, or `present` if it was absent) |
+| `POST /admin/staff-attendance/missed-punches/{id}/reject` | `{ note }` 3–255 characters (`attendance.manage`) |
+
+Row: `{ id, staff { id, name }, department, date, check_in_time, check_out_time, reason, status, decided_by, decided_at, decision_note, created_at }`. Errors: 409 `MISSED_PUNCH_NOT_PENDING`, 403 `OWN_REQUEST`, 404 `MISSED_PUNCH_NOT_FOUND`. Push: `STAFF_MISSED_PUNCH_REQUESTED` to admin and principal; `STAFF_MISSED_PUNCH_APPROVED` / `STAFF_MISSED_PUNCH_REJECTED` to the staff member.
 
 ## Class performance, special classes and extra classes
 
@@ -2447,6 +2481,16 @@ Permissions: `appraisals.view` (see everything), `appraisals.configure` (groups,
 Reviews made with the earlier appraisal screens were moved into a closed "Earlier reviews" cycle (`is_legacy: true`); the earlier KRAs became an "All staff" group. The routes `admin/staff-appraisals/*`, `admin/staff-kra-configs/*` and `mobile/teacher/appraisals/*` are gone.
 
 ## Driver app
+
+**My profile and documents (Module 5).** `GET /mobile/driver/profile` → `me` (details, `checks[]` with `expiry`, `document_status`, `problem` and `renewal`, `duty_status`, `allowed_today`), `duty_message` (one line on why I am not cleared, `null` when cleared) and my bus (`vehicle` with seats, routes, crew and document expiries). `PATCH /mobile/driver/profile` changes `email`, `language`, `address`, emergency contact and `photo_file_id`.
+
+| Call | Use |
+| --- | --- |
+| `GET /mobile/driver/profile/documents` | My licence, badge, medical and police copies, newest first, with `status`, `remarks` and `expiry_date` |
+| `POST /mobile/driver/profile/documents` | `{ type, file_id, expiry_date, title? }` after uploading with `POST /files` (purpose `staff_document`). `type` is one my role needs (`driving_licence`, `psv_badge`, `medical_fitness`, `police_verification`; attendants only the last two). `expiry_date` must be after today. 400 `VALIDATION_FAILED`, 409 `RENEWAL_PENDING` (a copy of this document is already waiting) |
+| `DELETE /mobile/driver/profile/documents/{id}` | Remove my upload while it is pending; 409 `DOCUMENT_ALREADY_CHECKED` |
+
+Payslips and announcements use the shared `GET /me/payslips…` and `GET /me/announcements` (every crew member has a staff record).
 
 Driver and Attendant roles. `GET /mobile/driver/duty` returns my bus and its routes, each with stops in travel order (`lat`, `lng`, `geofence_radius_m`, pickup and drop times) and the students at each stop (`full_name`, `class_section`, `mode` both/pickup/drop, `passenger_ref`, and `for`: `pickup` when they only get on here, `drop` when they only get off here, `both` otherwise). A student with a separate evening stop appears at both stops. `passenger_ref` is the opaque id the bus tracking system uses; it is never the student id. Sign in as 9000000007 (driver) or 9000000008 (attendant).
 
