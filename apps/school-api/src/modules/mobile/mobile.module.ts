@@ -27,6 +27,11 @@ import {
   MobileTeacherMeetingRecordsController,
 } from './mobile-meeting-records.controller';
 import { MobileParentDiaryController, MobileTeacherDiaryController } from './mobile-diary.controller';
+import {
+  MobileParentOnlineClassesController,
+  MobileTeacherOnlineClassesController,
+} from './mobile-online-classes.controller';
+import { OnlineClassesModule } from '../online-classes/online-classes.module';
 import { MobileParentChatController, MobileTeacherChatController } from './mobile-chat.controller';
 import { MobileParentAttendanceController, MobileTeacherAttendanceController } from './mobile-attendance.controller';
 import { MobileParentChildController, MobileTeacherController } from './mobile.controller';
@@ -69,6 +74,7 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     ChatModule,
     AnnouncementsModule,
     LibraryModule,
+    OnlineClassesModule,
   ],
   controllers: [
     MeStaffController,
@@ -86,6 +92,8 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     MobileParentMeetingRecordsController,
     MobileTeacherDiaryController,
     MobileParentDiaryController,
+    MobileTeacherOnlineClassesController,
+    MobileParentOnlineClassesController,
     MobileTeacherChatController,
     MobileParentChatController,
     ParentPreviewController,

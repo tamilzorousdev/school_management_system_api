@@ -87,6 +87,10 @@ const TAGS: [string, string][] = [
     'Hostel card with room, bed and warden, hostel roll call history, ask for home leave or an outing, agree to leave the warden asked for, hostel pass QR, visitor history and the approved visitor list',
   ],
   [
+    'Mobile · Parent · Module 12: Online Classes',
+    'Online classes shared for my child: teacher, scheduled time and a Join button that opens the Google Meet link',
+  ],
+  [
     'Mobile · Teacher · Module 1: Profile, Qualifications, Bank & Documents',
     'Staff profile, qualifications, bank details, performance appraisals, verification documents and home alerts',
   ],
@@ -142,7 +146,11 @@ const TAGS: [string, string][] = [
     'Mobile · Teacher · Module 14: Hostel',
     'Warden and assistant warden: hostel home, rooms and beds with who sleeps where, residents, applications, admit, allocate, transfer, swap and vacate beds, checkout with clearance checklist, roll call with ID card scan, leave and outing approvals, hostel pass scan out and in, visitors',
   ],
-  ['Admin · Dashboard', 'Home screen in one call: counts per section, gated by the caller’s permissions'],
+  [
+    'Mobile · Teacher · Module 15: Online Classes',
+    'Paste a Google Meet link and share an online class to a section or chosen students, add or replace the link later, cancel, day-before and 15-minutes-before reminders',
+  ],
+  ['Admin · Dashboard', "Home screen in one call: counts per section, gated by the caller's permissions"],
   ['Admin · Students', 'Students, class placement, guardians, roll numbers, Excel import'],
   ['Admin · Student records', 'Documents with verification, health and vaccinations, behaviour notes'],
   [
@@ -659,8 +667,8 @@ const SWAGGER_CUSTOM_JS = `
         inGroupClass: 'in-group-teacher',
         icon: '📱',
         title: 'Mobile · Teacher App',
-        badge: '14 Modules',
-        desc: 'Profile, Qualifications, Attendance, Timetable, Class Diary, Exams, Parent Chat, Video Meetings, Payroll, Fees Overview, Holidays, Library, Gate & Visitors, Gallery and Hostel',
+        badge: '15 Modules',
+        desc: 'Profile, Qualifications, Attendance, Timetable, Class Diary, Exams, Parent Chat, Video Meetings, Payroll, Fees Overview, Holidays, Library, Gate & Visitors, Gallery, Hostel and Online Classes',
         match: function(tag) { return tag.indexOf('Teacher') !== -1; }
       },
       {
@@ -669,8 +677,8 @@ const SWAGGER_CUSTOM_JS = `
         inGroupClass: 'in-group-parent',
         icon: '👨‍👩‍👧',
         title: 'Mobile · Parent App',
-        badge: '11 Modules',
-        desc: 'Home & Children, Attendance & Leave, Academics & Report Card, Class Diary & Behaviour, Teacher Chat, Video Meetings, Student Fees, Holidays, Library, Gallery and Hostel',
+        badge: '12 Modules',
+        desc: 'Home & Children, Attendance & Leave, Academics & Report Card, Class Diary & Behaviour, Teacher Chat, Video Meetings, Student Fees, Holidays, Library, Gallery, Hostel and Online Classes',
         match: function(tag) { return tag.indexOf('Parent') !== -1; }
       },
       {

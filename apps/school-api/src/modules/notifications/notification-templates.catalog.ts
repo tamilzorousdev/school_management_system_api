@@ -30,6 +30,12 @@ export const TEMPLATES = {
   MEETING_NOTES_SHARED: 'MEETING_NOTES_SHARED',
   DIARY_REJECTED: 'DIARY_REJECTED',
   DIARY_SUBMITTED: 'DIARY_SUBMITTED',
+  ONLINE_CLASS_SCHEDULED: 'ONLINE_CLASS_SCHEDULED',
+  ONLINE_CLASS_SCHEDULED_PENDING: 'ONLINE_CLASS_SCHEDULED_PENDING',
+  ONLINE_CLASS_LINK_READY: 'ONLINE_CLASS_LINK_READY',
+  ONLINE_CLASS_REMINDER_TOMORROW: 'ONLINE_CLASS_REMINDER_TOMORROW',
+  ONLINE_CLASS_REMINDER_SOON: 'ONLINE_CLASS_REMINDER_SOON',
+  ONLINE_CLASS_CANCELLED: 'ONLINE_CLASS_CANCELLED',
   ANNOUNCEMENT: 'ANNOUNCEMENT',
   ANNOUNCEMENT_URGENT: 'ANNOUNCEMENT_URGENT',
   ANNOUNCEMENT_UPDATED: 'ANNOUNCEMENT_UPDATED',
@@ -1253,6 +1259,120 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
       ta: {
         title: 'நாட்குறிப்பு பதிவு திருப்பி அனுப்பப்பட்டது',
         body: 'உங்கள் {{type}} "{{title}}" பதிவை {{reviewer}} திருப்பி அனுப்பினார்.{{note}}',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.ONLINE_CLASS_SCHEDULED,
+    category: 'meeting',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Online class: {{title}}',
+        body: '{{teacher}} scheduled an online class on {{time}}. Tap Join when it starts.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'ஆன்லைன் வகுப்பு: {{title}}',
+        body: '{{teacher}} {{time}} அன்று ஆன்லைன் வகுப்பு ஒன்றை ஏற்பாடு செய்துள்ளார். தொடங்கும்போது இணையவும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.ONLINE_CLASS_SCHEDULED_PENDING,
+    category: 'meeting',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Online class: {{title}}',
+        body: '{{teacher}} scheduled an online class on {{time}}. The join link will be shared soon.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'ஆன்லைன் வகுப்பு: {{title}}',
+        body: '{{teacher}} {{time}} அன்று ஆன்லைன் வகுப்பு ஒன்றை ஏற்பாடு செய்துள்ளார். இணைப்பு விரைவில் பகிரப்படும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.ONLINE_CLASS_LINK_READY,
+    category: 'meeting',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Join link ready: {{title}}',
+        body: 'The join link for the online class on {{time}} is ready. Tap Join when it starts.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'இணைப்பு தயார்: {{title}}',
+        body: '{{time}} அன்றைய ஆன்லைன் வகுப்பின் இணைப்பு தயாராக உள்ளது. தொடங்கும்போது இணையவும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.ONLINE_CLASS_REMINDER_TOMORROW,
+    category: 'meeting',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Online class tomorrow: {{title}}',
+        body: "{{teacher}}'s online class is tomorrow, {{time}}.",
+        sms_body: null,
+      },
+      ta: {
+        title: 'நாளை ஆன்லைன் வகுப்பு: {{title}}',
+        body: '{{teacher}} நடத்தும் ஆன்லைன் வகுப்பு நாளை {{time}} மணிக்கு நடைபெறும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.ONLINE_CLASS_REMINDER_SOON,
+    category: 'meeting',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Online class starting soon: {{title}}',
+        body: "{{teacher}}'s online class starts at {{time}}. Tap Join when it starts.",
+        sms_body: null,
+      },
+      ta: {
+        title: 'ஆன்லைன் வகுப்பு விரைவில் தொடங்கும்: {{title}}',
+        body: '{{teacher}} நடத்தும் ஆன்லைன் வகுப்பு {{time}} மணிக்குத் தொடங்கும். தொடங்கும்போது இணையவும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.ONLINE_CLASS_CANCELLED,
+    category: 'meeting',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Online class cancelled: {{title}}',
+        body: '{{teacher}} cancelled the online class on {{time}}.{{reason}}',
+        sms_body: null,
+      },
+      ta: {
+        title: 'ஆன்லைன் வகுப்பு ரத்து: {{title}}',
+        body: '{{time}} அன்றைய ஆன்லைன் வகுப்பை {{teacher}} ரத்து செய்தார்.{{reason}}',
         sms_body: null,
       },
     },
