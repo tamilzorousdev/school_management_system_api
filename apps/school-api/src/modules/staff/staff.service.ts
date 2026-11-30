@@ -54,6 +54,7 @@ import {
   StaffMetrics,
 } from './staff-metrics';
 import { yearWhere } from '../../shared/year-context';
+import { renewedExpiryField } from '../crew/crew.logic';
 import { assertLimitCoversLoad, teacherLoads } from './teacher-load';
 import { SignatureSavedDto } from '../signatures/dto/signature.dto';
 import { SignaturesService } from '../signatures/signatures.service';
@@ -537,6 +538,34 @@ export class StaffService {
     return (await this.presentDocuments([saved]))[0];
   }
 
+  async documentsOf(schoolId: number, staffId: number, types: StaffDocumentType[]): Promise<StaffDocumentDto[]> {
+    const rows = await this.documents.find({
+      where: { school_id: schoolId, staff_id: staffId, type: In(types) },
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
+    return this.presentDocuments(rows);
+  }
+
+  async addRenewal(
+    schoolId: number,
+    staffId: number,
+    input: { type: StaffDocumentType; title?: string; file_id: number; expiry_date: string },
+  ): Promise<StaffDocumentDto> {
+    await this.files.assertAttachable(input.file_id, schoolId);
+    const saved = await this.documents.save(
+      this.documents.create({
+        school_id: schoolId,
+        staff_id: staffId,
+        type: input.type,
+        title: input.title ?? DOCUMENT_TITLES[input.type],
+        file_id: input.file_id,
+        expiry_date: input.expiry_date,
+        status: 'pending',
+      }),
+    );
+    return (await this.presentDocuments([saved]))[0];
+  }
+
   async verifyDocument(
     schoolId: number,
     id: number,
@@ -552,7 +581,10 @@ export class StaffService {
       verified_by: actor.id,
       verified_at: new Date(),
     });
-    return (await this.presentDocuments([await this.documents.save(document)]))[0];
+    const saved = await this.documents.save(document);
+    const field = renewedExpiryField(saved);
+    if (field) await this.staff.update(id, { [field]: saved.expiry_date });
+    return (await this.presentDocuments([saved]))[0];
   }
 
   async removeDocument(schoolId: number, id: number, documentId: number): Promise<{ id: number }> {
@@ -888,6 +920,7 @@ export class StaffService {
       verified_by: row.verified_by ? (names.get(row.verified_by) ?? null) : null,
       verified_at: row.verified_at,
       file: files.get(row.file_id) ?? null,
+      expiry_date: row.expiry_date ?? null,
       created_at: row.created_at,
     }));
   }

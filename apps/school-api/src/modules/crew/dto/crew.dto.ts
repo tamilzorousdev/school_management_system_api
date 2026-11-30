@@ -15,8 +15,9 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ListQueryDto, toBoolean } from '@app/common';
+import { VerificationStatus } from '../../../shared/verification';
 import { IsDateOnly } from '../../../shared/dates';
-import { StaffDocumentType } from '../../staff/entities/staff-document.entity';
+import { CREW_DOCUMENT_TYPES, StaffDocumentType } from '../../staff/entities/staff-document.entity';
 import { STAFF_STATUSES, StaffStatus } from '../../staff/entities/staff.entity';
 import { CreateStaffDto, StaffProfileDto, UpdateStaffDto } from '../../staff/dto/staff-input.dto';
 import { StaffDocumentDto } from '../../staff/dto/staff-response.dto';
@@ -182,6 +183,34 @@ export class CrewQueryDto extends ListQueryDto {
   @IsOptional()
   @IsIn(STAFF_STATUSES)
   status?: StaffStatus;
+
+  @ApiPropertyOptional({ description: 'true: has a clearance document waiting for verification (a driver upload)' })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  documents_pending?: boolean;
+}
+
+export class CrewRenewalInputDto {
+  @ApiProperty({ enum: CREW_DOCUMENT_TYPES, example: 'driving_licence' })
+  @IsIn(CREW_DOCUMENT_TYPES)
+  type: StaffDocumentType;
+
+  @ApiPropertyOptional({ example: 'Renewed driving licence' })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @Length(2, 120)
+  title?: string;
+
+  @ApiProperty({ example: 312, description: 'Id from POST /files (photo or PDF of the renewed copy)' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  file_id: number;
+
+  @IsDateOnly('2031-08-14')
+  expiry_date: string;
 }
 
 export class RemindManyDto {
@@ -191,6 +220,23 @@ export class RemindManyDto {
   @ArrayMaxSize(100)
   @IsInt({ each: true })
   staff_ids: number[];
+}
+
+export class CrewRenewalDto {
+  @ApiProperty({ example: 52 })
+  document_id: number;
+
+  @ApiProperty({ enum: ['pending', 'rejected'], example: 'pending' })
+  status: VerificationStatus;
+
+  @ApiProperty({ nullable: true, type: String, example: '2031-08-14' })
+  expiry_date: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: 'Photo is blurred' })
+  remarks: string | null;
+
+  @ApiProperty()
+  uploaded_at: Date;
 }
 
 export class CrewCheckDto {
@@ -217,6 +263,13 @@ export class CrewCheckDto {
 
   @ApiProperty({ nullable: true, type: String, example: 'Waiting for verification' })
   problem: string | null;
+
+  @ApiProperty({
+    type: CrewRenewalDto,
+    nullable: true,
+    description: 'A newer copy waiting for verification (or rejected). The verified copy still counts until then.',
+  })
+  renewal: CrewRenewalDto | null;
 }
 
 export class CrewListItemDto {
@@ -380,6 +433,9 @@ export class CrewInsightsDto {
 
   @ApiProperty({ example: 1, description: 'Not on any bus' })
   unassigned: number;
+
+  @ApiProperty({ example: 2, description: 'Clearance documents waiting for verification' })
+  documents_pending: number;
 }
 
 export class RemindResultDto {

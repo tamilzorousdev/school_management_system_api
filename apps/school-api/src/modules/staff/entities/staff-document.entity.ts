@@ -33,5 +33,8 @@ export class StaffDocument extends VerifiableDocument {
   @JoinColumn({ name: 'staff_id' })
   staff?: Staff;
 
+  @Column({ type: 'date', nullable: true })
+  expiry_date: string | null;
+
   declare type: StaffDocumentType;
 }

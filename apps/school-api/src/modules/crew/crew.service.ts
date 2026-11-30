@@ -17,8 +17,34 @@ import { TransportRoute } from '../transport/entities/transport-route.entity';
 import { Vehicle } from '../transport/entities/vehicle.entity';
 import { User } from '../users/entities/user.entity';
 import { readOverrides } from './overrides';
-import { CREW_ROLE_SQL, DRIVER_SQL, DUTY_SQL, EXPIRY_SQL, ON_BUS_SQL, VEHICLE_SQL } from './crew-sql';
+import { EXPIRY_LABELS } from '../transport/transport.logic';
+
+const RENEWAL_ERRORS: Record<RenewalRefusal, () => AppException> = {
+  DOCUMENT_TYPE_NOT_NEEDED: () =>
+    AppException.validation([{ field: 'type', message: 'This document is not needed for your role' }]),
+  EXPIRY_NOT_RENEWED: () =>
+    AppException.validation([{ field: 'expiry_date', message: 'The renewed copy must be valid after today' }]),
+  RENEWAL_PENDING: () =>
+    AppException.conflict(
+      'A renewed copy of this document is already waiting for the office to verify it',
+      'RENEWAL_PENDING',
+    ),
+};
 import {
+  CREW_ROLE_SQL,
+  DOCUMENTS_PENDING_SQL,
+  DRIVER_SQL,
+  DUTY_SQL,
+  EXPIRY_SQL,
+  ON_BUS_SQL,
+  VEHICLE_SQL,
+} from './crew-sql';
+import {
+  renewalRefusal,
+  RenewalRefusal,
+  displayDate,
+  checksFor,
+  CREW_CHECKS,
   CREW_DESIGNATIONS,
   CrewCheck,
   crewChecks,
@@ -32,6 +58,7 @@ import {
   reminderText,
 } from './crew.logic';
 import {
+  CrewRenewalInputDto,
   CREW_KEYS,
   CreateCrewDto,
   CrewDetailDto,
@@ -79,6 +106,9 @@ export class CrewService {
     if (query.expiry_state) qb.andWhere(EXPIRY_SQL[query.expiry_state]);
     if (query.vehicle_id) qb.andWhere(VEHICLE_SQL, { vehicleId: query.vehicle_id });
     if (query.unassigned !== undefined) qb.andWhere(query.unassigned ? `NOT ${ON_BUS_SQL}` : ON_BUS_SQL);
+    if (query.documents_pending !== undefined) {
+      qb.andWhere(query.documents_pending ? DOCUMENTS_PENDING_SQL : `NOT ${DOCUMENTS_PENDING_SQL}`);
+    }
     const ordered = query.sort ? query : { ...query, sort: 'name', order: 'asc' as const };
     const page = await listQuery(qb, ordered, {
       searchable: ['u.name', 'u.mobile', 'st.employee_no', 'st.licence_no', 'st.badge_no'],
@@ -96,7 +126,7 @@ export class CrewService {
 
   async insights(schoolId: number): Promise<CrewInsightsDto> {
     const count = (sql: string) => this.base(schoolId).andWhere(sql).getCount();
-    const [drivers, attendants, approved, pending, blocked, dueSoon, unassigned] = await Promise.all([
+    const [drivers, attendants, approved, pending, blocked, dueSoon, unassigned, documentsPending] = await Promise.all([
       count(DRIVER_SQL),
       count(`NOT ${DRIVER_SQL}`),
       count(DUTY_SQL.approved),
@@ -104,8 +134,18 @@ export class CrewService {
       count(DUTY_SQL.blocked),
       count(EXPIRY_SQL.due_soon),
       count(`NOT ${ON_BUS_SQL}`),
+      count(DOCUMENTS_PENDING_SQL),
     ]);
-    return { drivers, attendants, approved, pending, blocked, due_soon: dueSoon, unassigned };
+    return {
+      drivers,
+      attendants,
+      approved,
+      pending,
+      blocked,
+      due_soon: dueSoon,
+      unassigned,
+      documents_pending: documentsPending,
+    };
   }
 
   async get(schoolId: number, id: number): Promise<CrewDetailDto> {
@@ -256,6 +296,60 @@ export class CrewService {
 
   async removeDocument(schoolId: number, id: number, documentId: number): Promise<{ id: number }> {
     await this.find(schoolId, id);
+    return this.staffService.removeDocument(schoolId, id, documentId);
+  }
+
+  async selfDocuments(schoolId: number, id: number): Promise<StaffDocumentDto[]> {
+    const row = await this.find(schoolId, id);
+    const role = await this.roleOf(row.user_id);
+    return this.staffService.documentsOf(
+      schoolId,
+      id,
+      checksFor(role).map((check) => check.document),
+    );
+  }
+
+  async uploadRenewal(schoolId: number, id: number, dto: CrewRenewalInputDto): Promise<StaffDocumentDto> {
+    const row = await this.find(schoolId, id);
+    const role = await this.roleOf(row.user_id);
+    const pending = await this.documents.find({
+      where: { school_id: schoolId, staff_id: id, status: 'pending', type: In(CREW_DOCUMENT_TYPES) },
+      select: { id: true, type: true },
+    });
+    const refusal = renewalRefusal(
+      role,
+      dto.type,
+      dto.expiry_date,
+      todayIn(this.app.timeZone),
+      pending.map((document) => document.type),
+    );
+    if (refusal) throw RENEWAL_ERRORS[refusal]();
+    const saved = await this.staffService.addRenewal(schoolId, id, dto);
+    const check = CREW_CHECKS.find((item) => item.document === dto.type)!;
+    await this.notifications
+      .dispatch({
+        template: 'CREW_DOCUMENT_UPLOADED',
+        audience: { roles: [ROLES.TRANSPORT_INCHARGE, ROLES.ADMIN], school_id: schoolId },
+        data: {
+          subject: row.user.name,
+          document: EXPIRY_LABELS[check.kind],
+          date: displayDate(dto.expiry_date),
+          staff_id: String(id),
+        },
+      })
+      .catch(() => undefined);
+    return saved;
+  }
+
+  async removeRenewal(schoolId: number, id: number, documentId: number): Promise<{ id: number }> {
+    await this.find(schoolId, id);
+    const document = await this.documents.findOneBy({ id: documentId, staff_id: id, school_id: schoolId });
+    if (!document || !CREW_DOCUMENT_TYPES.includes(document.type)) {
+      throw AppException.notFound('Document not found', 'DOCUMENT_NOT_FOUND');
+    }
+    if (document.status !== 'pending') {
+      throw AppException.conflict('A checked document can only be removed by the office', 'DOCUMENT_ALREADY_CHECKED');
+    }
     return this.staffService.removeDocument(schoolId, id, documentId);
   }
 

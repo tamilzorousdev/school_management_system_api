@@ -3,8 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { AppException, AuthUser } from '@app/common';
 import { displayDate } from '../crew/crew.logic';
+import { CrewRenewalInputDto } from '../crew/dto/crew.dto';
 import { CrewService } from '../crew/crew.service';
 import { FilesService } from '../files/files.service';
+import { StaffDocumentDto } from '../staff/dto/staff-response.dto';
 import { Staff } from '../staff/entities/staff.entity';
 import { User } from '../users/entities/user.entity';
 import { DriverProfileDto, UpdateDriverProfileDto } from './dto/driver-profile.dto';
@@ -65,6 +67,25 @@ export class DriverProfileService {
       if (Object.keys(userChanges).length) await manager.update(User, actor.id, userChanges);
     });
     return this.get(actor);
+  }
+
+  async documents(actor: AuthUser): Promise<StaffDocumentDto[]> {
+    const staff = await this.staffOf(actor);
+    return this.crew.selfDocuments(staff.school_id, staff.id);
+  }
+
+  async uploadDocument(actor: AuthUser, dto: CrewRenewalInputDto): Promise<StaffDocumentDto> {
+    const staff = await this.staffOf(actor);
+    const file = await this.files.assertAttachable(dto.file_id, staff.school_id);
+    if (file.created_by !== actor.id) {
+      throw AppException.validation([{ field: 'file_id', message: 'Upload the file from your own account first' }]);
+    }
+    return this.crew.uploadRenewal(staff.school_id, staff.id, dto);
+  }
+
+  async removeDocument(actor: AuthUser, documentId: number): Promise<{ id: number }> {
+    const staff = await this.staffOf(actor);
+    return this.crew.removeRenewal(staff.school_id, staff.id, documentId);
   }
 
   private async staffOf(actor: AuthUser): Promise<Staff> {

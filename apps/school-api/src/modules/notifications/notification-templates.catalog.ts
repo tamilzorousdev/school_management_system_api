@@ -66,6 +66,10 @@ export const TEMPLATES = {
   CREW_DOCUMENT_EXPIRY: 'CREW_DOCUMENT_EXPIRY',
   CREW_DOCUMENT_EXPIRY_SELF: 'CREW_DOCUMENT_EXPIRY_SELF',
   CREW_BLOCKED: 'CREW_BLOCKED',
+  CREW_DOCUMENT_UPLOADED: 'CREW_DOCUMENT_UPLOADED',
+  STAFF_MISSED_PUNCH_REQUESTED: 'STAFF_MISSED_PUNCH_REQUESTED',
+  STAFF_MISSED_PUNCH_APPROVED: 'STAFF_MISSED_PUNCH_APPROVED',
+  STAFF_MISSED_PUNCH_REJECTED: 'STAFF_MISSED_PUNCH_REJECTED',
   FLEET_DOCUMENT_EXPIRY_URGENT: 'FLEET_DOCUMENT_EXPIRY_URGENT',
   CREW_DOCUMENT_EXPIRY_URGENT: 'CREW_DOCUMENT_EXPIRY_URGENT',
   BUS_DOCUMENT_EXPIRY_DRIVER: 'BUS_DOCUMENT_EXPIRY_DRIVER',
@@ -1859,6 +1863,82 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
       ta: {
         title: '{{subject}} பணியில் இல்லை',
         body: '{{document}} {{date}} அன்று காலாவதியானது. புதுப்பித்து, சரிபார்த்து, மீண்டும் அனுமதிக்கும் வரை {{subject}} பேருந்தில் பணியாற்ற முடியாது.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.CREW_DOCUMENT_UPLOADED,
+    category: 'transport',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: '{{subject}} uploaded a renewed {{document}}',
+        body: 'New copy valid till {{date}}. Check it in Drivers and attendants and verify it.',
+        sms_body: null,
+      },
+      ta: {
+        title: '{{subject}} புதுப்பித்த {{document}} பதிவேற்றியுள்ளார்',
+        body: 'புதிய நகல் {{date}} வரை செல்லும். ஓட்டுநர்கள் மற்றும் உதவியாளர்கள் பகுதியில் பார்த்துச் சரிபார்க்கவும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.STAFF_MISSED_PUNCH_REQUESTED,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Missed punch: {{subject}}',
+        body: '{{subject}} asked to correct attendance for {{date}}: {{times}}. Review it in Staff attendance.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'பதிவு தவறியது: {{subject}}',
+        body: '{{subject}} {{date}} வருகையைத் திருத்தக் கேட்டுள்ளார்: {{times}}. பணியாளர் வருகைப் பகுதியில் பார்க்கவும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.STAFF_MISSED_PUNCH_APPROVED,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Missed punch approved',
+        body: 'Your attendance for {{date}} is corrected: {{times}}.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'பதிவுத் திருத்தம் ஏற்கப்பட்டது',
+        body: '{{date}} அன்றைய உங்கள் வருகை திருத்தப்பட்டது: {{times}}.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.STAFF_MISSED_PUNCH_REJECTED,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Missed punch not approved',
+        body: 'Your request for {{date}} was not approved: {{note}}',
+        sms_body: null,
+      },
+      ta: {
+        title: 'பதிவுத் திருத்தம் ஏற்கப்படவில்லை',
+        body: '{{date}} அன்றைய உங்கள் கோரிக்கை ஏற்கப்படவில்லை: {{note}}',
         sms_body: null,
       },
     },
