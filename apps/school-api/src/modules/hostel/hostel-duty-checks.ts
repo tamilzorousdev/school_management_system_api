@@ -40,7 +40,7 @@ export async function staffNames(
   if (!ids.length) return new Map();
   const rows: { id: number; name: string }[] = await manager.query(
     `SELECT u.id, u.name FROM users u
-     WHERE u.id = ANY($1) AND u.school_id = $2 AND u.deleted_at IS NULL AND u.status = 'active'
+     WHERE u.id = ANY($1) AND (u.school_id = $2 OR u.school_id IS NULL) AND u.deleted_at IS NULL AND u.status = 'active'
        AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code <> 'PARENT')`,
     [ids, schoolId],
   );

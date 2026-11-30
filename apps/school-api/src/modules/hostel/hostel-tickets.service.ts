@@ -573,7 +573,7 @@ export class HostelTicketsService {
 
   private async ensureStaff(schoolId: number, userId: number): Promise<void> {
     const [row] = await this.dataSource.query(
-      `SELECT 1 FROM users u WHERE u.id = $1 AND u.school_id = $2 AND u.deleted_at IS NULL AND u.status = 'active'
+      `SELECT 1 FROM users u WHERE u.id = $1 AND (u.school_id = $2 OR u.school_id IS NULL) AND u.deleted_at IS NULL AND u.status = 'active'
          AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code <> 'PARENT')`,
       [userId, schoolId],
     );
