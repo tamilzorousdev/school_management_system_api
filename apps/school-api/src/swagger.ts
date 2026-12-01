@@ -150,6 +150,10 @@ const TAGS: [string, string][] = [
     'Mobile · Teacher · Module 15: Online Classes',
     'Paste a Google Meet link and share an online class to a section or chosen students, add or replace the link later, cancel, day-before and 15-minutes-before reminders',
   ],
+  [
+    'Mobile · Teacher · Module 16: HOD Dashboard',
+    "School-wide: teachers present/absent today, classes with attendance not yet marked, leave requests waiting for a decision, below-average and top-performing students, every teacher's workload and the HOD's own timetable",
+  ],
   ['Admin · Dashboard', "Home screen in one call: counts per section, gated by the caller's permissions"],
   ['Admin · Students', 'Students, class placement, guardians, roll numbers, Excel import'],
   ['Admin · Student records', 'Documents with verification, health and vaccinations, behaviour notes'],
@@ -667,8 +671,8 @@ const SWAGGER_CUSTOM_JS = `
         inGroupClass: 'in-group-teacher',
         icon: '📱',
         title: 'Mobile · Teacher App',
-        badge: '15 Modules',
-        desc: 'Profile, Qualifications, Attendance, Timetable, Class Diary, Exams, Parent Chat, Video Meetings, Payroll, Fees Overview, Holidays, Library, Gate & Visitors, Gallery, Hostel and Online Classes',
+        badge: '16 Modules',
+        desc: 'Profile, Qualifications, Attendance, Timetable, Class Diary, Exams, Parent Chat, Video Meetings, Payroll, Fees Overview, Holidays, Library, Gate & Visitors, Gallery, Hostel, Online Classes and HOD Dashboard',
         match: function(tag) { return tag.indexOf('Teacher') !== -1; }
       },
       {

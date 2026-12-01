@@ -2097,6 +2097,19 @@ Parent app (Module 12, Online Classes): `GET /mobile/parent/children/{id}/online
 
 **Notifications** (push, category `meeting`, `data.screen = "online_class"`, `data.class_id`): `ONLINE_CLASS_SCHEDULED` when shared with a link ready, or `ONLINE_CLASS_SCHEDULED_PENDING` when shared without one yet (two template variants were chosen over one conditional template so each message reads naturally without an awkward "link pending" clause bolted onto a "join now" sentence). `ONLINE_CLASS_LINK_READY` when a pending link is added. `ONLINE_CLASS_REMINDER_TOMORROW` exactly 24 hours before `scheduled_at`, and `ONLINE_CLASS_REMINDER_SOON` exactly 15 minutes before; both fire regardless of `link_status` (a reminder about today's class is still useful even if the link is not ready yet — the app just hides Join). `ONLINE_CLASS_CANCELLED` on cancel. The `online-class-reminders` job runs every 10 minutes and claims each reminder column before sending, so a class is reminded at most once per reminder type even if two runs overlap.
 
+## HOD dashboard (teacher app)
+
+One global HOD per school today (not department-scoped — `staff.department` is a free-text field, not a structured entity, and only one HOD account is ever seeded). The dashboard is school-wide: every teacher, every section, every student.
+
+Teacher app (Module 16, HOD Dashboard), `@RequireRoles(HOD)`:
+
+| Call                                               | What it does                                                                                                                                                 |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /mobile/teacher/hod/dashboard`                | Teachers present/absent/late/on-leave today (from the staff attendance board), classes with attendance not yet marked today, leave requests waiting on this HOD, school-wide below-average and top-performing students (current year's published exams, top/bottom 10 each), every teacher's workload (scheduled/assigned periods a week, from `admin/timetable/workload`), and the HOD's own timetable (since an HOD still teaches) |
+| `POST /mobile/teacher/hod/approvals/{id}/decision` | `{ status: 'approved'\|'rejected', note? }`. Same `StaffLeaveService.decide()` the admin app uses; an HOD approval moves the request to `pending_principal`, a final approver (principal) closes it. 409 `LEAVE_NOT_PENDING`; 403 `OWN_LEAVE`, `NOT_APPROVER`                                                           |
+
+No new tables, no new permission: this reuses `AttendanceService`, `StaffAttendanceService`, `StaffLeaveService` and `TimetableService` as-is. No web screen — this is a quick-glance, quick-approve mobile dashboard, not an admin configuration surface.
+
 ## Chat (teacher and parent)
 
 **Each academic year starts fresh.** Conversations belong to an academic year. When a new year becomes current, the earlier year's conversations are **soft-deleted** (hidden from the Staff and Parent apps, kept in the database) by an hourly job. Two years after that academic year ends they are **deleted for good** (messages and audit log too). A year created ahead of time is never touched.

@@ -14,4 +14,5 @@ export const TEACHER_MODULE_TAGS = {
   MODULE_13: 'Mobile · Teacher · Module 13: Gallery',
   MODULE_14: 'Mobile · Teacher · Module 14: Hostel',
   MODULE_15: 'Mobile · Teacher · Module 15: Online Classes',
+  MODULE_16: 'Mobile · Teacher · Module 16: HOD Dashboard',
 } as const;

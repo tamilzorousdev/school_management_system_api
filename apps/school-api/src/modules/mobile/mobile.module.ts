@@ -32,6 +32,8 @@ import {
   MobileTeacherOnlineClassesController,
 } from './mobile-online-classes.controller';
 import { OnlineClassesModule } from '../online-classes/online-classes.module';
+import { HodModule } from '../hod/hod.module';
+import { HodController } from '../hod/hod.controller';
 import { MobileParentChatController, MobileTeacherChatController } from './mobile-chat.controller';
 import { MobileParentAttendanceController, MobileTeacherAttendanceController } from './mobile-attendance.controller';
 import { MobileParentChildController, MobileTeacherController } from './mobile.controller';
@@ -76,6 +78,7 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     AnnouncementsModule,
     LibraryModule,
     OnlineClassesModule,
+    HodModule,
   ],
   controllers: [
     MeStaffController,
@@ -102,6 +105,7 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     MobileParentLibraryController,
     MobileTeacherLibraryController,
     MobileVersionController,
+    HodController,
   ],
   providers: [
     MobileAccessService,

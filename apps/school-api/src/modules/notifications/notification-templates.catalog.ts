@@ -36,6 +36,7 @@ export const TEMPLATES = {
   ONLINE_CLASS_REMINDER_TOMORROW: 'ONLINE_CLASS_REMINDER_TOMORROW',
   ONLINE_CLASS_REMINDER_SOON: 'ONLINE_CLASS_REMINDER_SOON',
   ONLINE_CLASS_CANCELLED: 'ONLINE_CLASS_CANCELLED',
+  HOD_ATTENDANCE_NUDGE: 'HOD_ATTENDANCE_NUDGE',
   ANNOUNCEMENT: 'ANNOUNCEMENT',
   ANNOUNCEMENT_URGENT: 'ANNOUNCEMENT_URGENT',
   ANNOUNCEMENT_UPDATED: 'ANNOUNCEMENT_UPDATED',
@@ -1375,6 +1376,25 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
       ta: {
         title: 'ஆன்லைன் வகுப்பு ரத்து: {{title}}',
         body: '{{time}} அன்றைய ஆன்லைன் வகுப்பை {{teacher}} ரத்து செய்தார்.{{reason}}',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.HOD_ATTENDANCE_NUDGE,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Mark attendance for {{section}}',
+        body: '{{hod}} is asking you to mark {{period}} period attendance for {{section}}.',
+        sms_body: null,
+      },
+      ta: {
+        title: '{{section}} வருகைப் பதிவு எடுக்கவும்',
+        body: '{{section}}-க்கான {{period}} பாடவேளை வருகையை பதிவு செய்யுமாறு {{hod}} கேட்டுக்கொண்டுள்ளார்.',
         sms_body: null,
       },
     },
