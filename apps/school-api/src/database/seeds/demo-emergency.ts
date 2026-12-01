@@ -93,8 +93,7 @@ const TEMPLATES: {
     message:
       'School will close early at 1:30 PM today. Afternoon buses will depart at 1:45 PM; parents picking up students should arrive by 1:30 PM.',
     title_ta: 'பள்ளி முன்கூட்டியே முடியும் அறிவிப்பு',
-    message_ta:
-      'இன்று மதியம் 1:30 மணிக்கு பள்ளி முடியும். பள்ளி பேருந்துகள் 1:45 மணிக்கு புறப்படும்.',
+    message_ta: 'இன்று மதியம் 1:30 மணிக்கு பள்ளி முடியும். பள்ளி பேருந்துகள் 1:45 மணிக்கு புறப்படும்.',
   },
   {
     category: 'health',
@@ -103,8 +102,7 @@ const TEMPLATES: {
     message:
       'Parents are requested to send a labelled water bottle and light cotton uniform items during peak summer heat.',
     title_ta: 'உடல்நலம் மற்றும் குடிநீர் அறிவுறுத்தல்',
-    message_ta:
-      'வெயில் காலம் காரணமாக மாணவர்கள் குடிநீர் பாட்டிலுடன் வருமாறு பெற்றோர்கள் அறிவுறுத்தப்படுகிறார்கள்.',
+    message_ta: 'வெயில் காலம் காரணமாக மாணவர்கள் குடிநீர் பாட்டிலுடன் வருமாறு பெற்றோர்கள் அறிவுறுத்தப்படுகிறார்கள்.',
   },
   {
     category: 'security',
@@ -113,8 +111,7 @@ const TEMPLATES: {
     message:
       'A routine campus safety drill will be conducted between 10:30 AM and 11:00 AM today. No action is required from parents.',
     title_ta: 'பாதுகாப்பு பயிற்சி அறிவிப்பு',
-    message_ta:
-      'இன்று காலை 10:30 முதல் 11:00 வரை வழக்கமான பாதுகாப்பு பயிற்சி நடைபெறும்.',
+    message_ta: 'இன்று காலை 10:30 முதல் 11:00 வரை வழக்கமான பாதுகாப்பு பயிற்சி நடைபெறும்.',
   },
   {
     category: 'all_clear',
@@ -153,8 +150,7 @@ const BROADCAST_SPECS: BroadcastSpec[] = [
     message:
       'Road repair near Anna Nagar junction has slowed down Route 04 and Route 07 buses by approximately 20 minutes.',
     titleTa: 'வழித்தடம் 04 & 07 பேருந்து 20 நிமிடம் தாமதம்',
-    messageTa:
-      'சாலைப் பணி காரணமாக வழித்தடம் 04 மற்றும் 07 பேருந்துகள் சுமார் 20 நிமிடங்கள் தாமதமாக வரும்.',
+    messageTa: 'சாலைப் பணி காரணமாக வழித்தடம் 04 மற்றும் 07 பேருந்துகள் சுமார் 20 நிமிடங்கள் தாமதமாக வரும்.',
     category: 'transport',
     severity: 'warning',
     audience: 'parents',
@@ -387,15 +383,10 @@ export async function seedDemoEmergency(manager: EntityManager, school: School):
 
   for (const spec of BROADCAST_SPECS) {
     const sentAt = new Date(nowMs + spec.offsetHours * 3_600_000);
-    const sendAt =
-      spec.sendAtOffsetHours !== undefined ? new Date(nowMs + spec.sendAtOffsetHours * 3_600_000) : null;
+    const sendAt = spec.sendAtOffsetHours !== undefined ? new Date(nowMs + spec.sendAtOffsetHours * 3_600_000) : null;
     const expiresAt = computeExpiresAt(sentAt, spec.expiryValue, spec.expiryUnit);
     const endedAt =
-      spec.endReason === 'expired'
-        ? expiresAt
-        : spec.endReason
-          ? new Date(sentAt.getTime() + 2 * 3_600_000)
-          : null;
+      spec.endReason === 'expired' ? expiresAt : spec.endReason ? new Date(sentAt.getTime() + 2 * 3_600_000) : null;
 
     const targetList: {
       kind: RecipientKind;
@@ -433,8 +424,7 @@ export async function seedDemoEmergency(manager: EntityManager, school: School):
       }
     }
 
-    const isDispatched =
-      spec.status === 'sent' || spec.status === 'partly_failed' || spec.status === 'sending';
+    const isDispatched = spec.status === 'sent' || spec.status === 'partly_failed' || spec.status === 'sending';
 
     const broadcast = manager.create(EmergencyBroadcast, {
       school_id: schoolId,
@@ -465,10 +455,8 @@ export async function seedDemoEmergency(manager: EntityManager, school: School):
       ended_at: endedAt,
       end_reason: spec.endReason ?? null,
       ended_by: spec.endReason === 'ended' ? adminId : null,
-      reviewed_by:
-        spec.status === 'pending_approval' ? null : adminId,
-      reviewed_at:
-        spec.status === 'pending_approval' ? null : new Date(sentAt.getTime() - 60_000),
+      reviewed_by: spec.status === 'pending_approval' ? null : adminId,
+      reviewed_at: spec.status === 'pending_approval' ? null : new Date(sentAt.getTime() - 60_000),
       review_note: spec.reviewNote ?? null,
       created_by: adminId,
     });
@@ -483,27 +471,12 @@ export async function seedDemoEmergency(manager: EntityManager, school: School):
 
       const recipients = targetList.map((t, idx) => {
         const isFailed = Boolean(spec.includeFailedSample && idx % 5 === 4);
-        const pushStatus: DeliveryStatus = !hasPush
-          ? 'none'
-          : t.user_id
-            ? 'sent'
-            : 'skipped';
-        const smsStatus: DeliveryStatus = !hasSms
-          ? 'none'
-          : !t.mobile
-            ? 'skipped'
-            : isFailed
-              ? 'failed'
-              : 'sent';
+        const pushStatus: DeliveryStatus = !hasPush ? 'none' : t.user_id ? 'sent' : 'skipped';
+        const smsStatus: DeliveryStatus = !hasSms ? 'none' : !t.mobile ? 'skipped' : isFailed ? 'failed' : 'sent';
 
-        const readAt =
-          pushStatus === 'sent' && idx % 3 !== 2
-            ? new Date(sentAt.getTime() + (idx + 1) * 90_000)
-            : null;
+        const readAt = pushStatus === 'sent' && idx % 3 !== 2 ? new Date(sentAt.getTime() + (idx + 1) * 90_000) : null;
         const acknowledgedAt =
-          readAt && spec.severity === 'critical' && idx % 2 === 0
-            ? new Date(readAt.getTime() + 45_000)
-            : null;
+          readAt && spec.severity === 'critical' && idx % 2 === 0 ? new Date(readAt.getTime() + 45_000) : null;
 
         return manager.create(EmergencyRecipient, {
           school_id: schoolId,

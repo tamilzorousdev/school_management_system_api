@@ -36,6 +36,8 @@ import {
 import { OnlineClassesModule } from '../online-classes/online-classes.module';
 import { HodModule } from '../hod/hod.module';
 import { HodController } from '../hod/hod.controller';
+import { GrievancesModule } from '../grievances/grievances.module';
+import { MobileParentGrievancesController } from './mobile-grievances.controller';
 import { MobileParentChatController, MobileTeacherChatController } from './mobile-chat.controller';
 import { MobileParentAttendanceController, MobileTeacherAttendanceController } from './mobile-attendance.controller';
 import { MobileParentChildController, MobileTeacherController } from './mobile.controller';
@@ -82,6 +84,7 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     LibraryModule,
     OnlineClassesModule,
     HodModule,
+    GrievancesModule,
   ],
   controllers: [
     MeStaffController,
@@ -111,6 +114,7 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     HodController,
     MobileTeacherAcademicsController,
     MobileParentAcademicsController,
+    MobileParentGrievancesController,
   ],
   providers: [
     MobileAccessService,

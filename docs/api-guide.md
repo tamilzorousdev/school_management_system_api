@@ -2729,6 +2729,14 @@ Everything is under `/admin/grievances/*` (Swagger tag `Admin · Grievances`). P
 - `POST /admin/grievances/:id/resolve`: Resolve the grievance with final summary and optional notification.
 - `POST /admin/grievances/:id/escalate`: Escalate ticket directly to Principal review with mandatory justification.
 
+### Raise a concern (parent app)
+
+`/mobile/parent/grievances/*` (Swagger tag `Mobile · Parent · Module 13: Raise a Concern`). Role: Parent. Reuses the same `Grievance` entity and timeline as the admin board; a concern a parent raises shows up in the admin Grievances list immediately with `complainant_type: parent`.
+
+- `GET /mobile/parent/grievances`: My own concerns, paginated, newest first. Optional `status` filter. Scoped to the signed-in parent (`complainant_user_id`) — never another parent's tickets.
+- `GET /mobile/parent/grievances/:id`: One of my concerns with its public status timeline (`submitted` → `acknowledged` → `in_progress`/`action_taken` → `resolved`/`closed`, or `reopened`/`escalated`). Confidential internal investigation notes are never included. `404 GRIEVANCE_NOT_FOUND` if it is not mine.
+- `POST /mobile/parent/grievances`: Raise a concern — `category`, optional `subcategory`, optional `priority` (defaults `medium`), optional `student_id` (validated as one of my own children, `404 CHILD_NOT_FOUND` otherwise), `subject`, `description`. Always `complainant_type: parent`, never anonymous. Notifies Admin/Principal/AO on creation and the parent (push) when the ticket is resolved.
+
 ## Alumni records (admin web)
 
 Admin endpoints are under `/admin/alumni/*` (Swagger tag `Admin · Alumni`). Permissions: `alumni.view` (list, profile, reports) and `alumni.manage` (edit, update links, approve submissions). Staff never create alumni by hand: students become alumni when they leave. School admin and Principal have both; the AO has `alumni.view`.

@@ -42,8 +42,7 @@ const EVENT_SPECS: EventSpec[] = [
   },
   {
     title: 'Inter-House Annual Sports Day',
-    description:
-      'Track and field finals, march-past parade, relay races, and prize distribution ceremony.',
+    description: 'Track and field finals, march-past parade, relay races, and prize distribution ceremony.',
     offsetDays: 12,
     startTime: '08:30',
     endTime: '15:00',
@@ -55,8 +54,7 @@ const EVENT_SPECS: EventSpec[] = [
   },
   {
     title: 'Class 6–8 Parent Orientation: Term-2 Assessment Pattern',
-    description:
-      'Briefing on competency-based question papers, lab practical rubrics, and holiday project guidelines.',
+    description: 'Briefing on competency-based question papers, lab practical rubrics, and holiday project guidelines.',
     offsetDays: 2,
     startTime: '10:30',
     endTime: '12:00',
@@ -68,8 +66,7 @@ const EVENT_SPECS: EventSpec[] = [
   },
   {
     title: 'Book Fair & Storytelling Morning',
-    description:
-      'Curated children’s book stalls with author read-aloud sessions for primary grades.',
+    description: 'Curated children’s book stalls with author read-aloud sessions for primary grades.',
     offsetDays: 18,
     startTime: '09:00',
     endTime: '12:30',
@@ -80,8 +77,7 @@ const EVENT_SPECS: EventSpec[] = [
   },
   {
     title: 'Founders Day & Cultural Evening',
-    description:
-      'Classical music, drama, and felicitation of academic toppers.',
+    description: 'Classical music, drama, and felicitation of academic toppers.',
     offsetDays: -14,
     startTime: '16:30',
     endTime: '19:00',
@@ -93,8 +89,7 @@ const EVENT_SPECS: EventSpec[] = [
   },
   {
     title: 'Cyber Safety & Digital Wellness Workshop',
-    description:
-      'Interactive session on safe internet habits and screen-time balance for students and parents.',
+    description: 'Interactive session on safe internet habits and screen-time balance for students and parents.',
     offsetDays: -7,
     startTime: '11:00',
     endTime: '12:30',
@@ -106,8 +101,7 @@ const EVENT_SPECS: EventSpec[] = [
   },
   {
     title: 'Summer Art & Craft Exhibition',
-    description:
-      'Draft event for displaying student paintings, clay pottery, and origami crafts.',
+    description: 'Draft event for displaying student paintings, clay pottery, and origami crafts.',
     offsetDays: 26,
     startTime: '10:00',
     endTime: '13:00',
@@ -119,8 +113,7 @@ const EVENT_SPECS: EventSpec[] = [
   },
   {
     title: 'Outdoor Botanical Garden Nature Walk',
-    description:
-      'Guided ecology walk for middle school students.',
+    description: 'Guided ecology walk for middle school students.',
     offsetDays: -4,
     startTime: '08:00',
     endTime: '11:30',
@@ -206,10 +199,8 @@ export async function seedDemoEvents(manager: EntityManager, school: School): Pr
         rsvp_required: spec.rsvpRequired,
         rsvp_deadline: rsvpDeadline,
         status: spec.status,
-        published_at:
-          spec.status === 'published' ? new Date(nowMs - 10 * dayMs) : null,
-        cancelled_at:
-          spec.status === 'cancelled' ? new Date(nowMs - 2 * dayMs) : null,
+        published_at: spec.status === 'published' ? new Date(nowMs - 10 * dayMs) : null,
+        cancelled_at: spec.status === 'cancelled' ? new Date(nowMs - 2 * dayMs) : null,
         cancel_reason: spec.cancelReason ?? null,
         created_by: adminId,
       }),

@@ -91,6 +91,10 @@ const TAGS: [string, string][] = [
     'Online classes shared for my child: teacher, scheduled time and a Join button that opens the Google Meet link',
   ],
   [
+    'Mobile · Parent · Module 13: Raise a Concern',
+    'Raise a concern or complaint about transport, academics, safety, fees, facilities or staff conduct, and track its status timeline through to resolution',
+  ],
+  [
     'Mobile · Teacher · Module 1: Profile, Qualifications, Bank & Documents',
     'Staff profile, qualifications, bank details, performance appraisals, verification documents and home alerts',
   ],
@@ -693,8 +697,8 @@ const SWAGGER_CUSTOM_JS = `
         inGroupClass: 'in-group-parent',
         icon: '👨‍👩‍👧',
         title: 'Mobile · Parent App',
-        badge: '12 Modules',
-        desc: 'Home & Children, Attendance & Leave, Academics & Report Card, Class Diary & Behaviour, Teacher Chat, Video Meetings, Student Fees, Holidays, Library, Gallery, Hostel and Online Classes',
+        badge: '13 Modules',
+        desc: 'Home & Children, Attendance & Leave, Academics & Report Card, Class Diary & Behaviour, Teacher Chat, Video Meetings, Student Fees, Holidays, Library, Gallery, Hostel, Online Classes and Raise a Concern',
         match: function(tag) { return tag.indexOf('Parent') !== -1; }
       },
       {

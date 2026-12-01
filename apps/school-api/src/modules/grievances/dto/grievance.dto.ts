@@ -129,6 +129,50 @@ export class CreateGrievanceDto {
   linked_entity_id?: number | null;
 }
 
+export class CreateParentGrievanceDto {
+  @ApiPropertyOptional({ example: 12 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  student_id?: number | null;
+
+  @ApiProperty({ enum: GRIEVANCE_CATEGORIES, example: 'transport' })
+  @IsIn(GRIEVANCE_CATEGORIES)
+  category: GrievanceCategory;
+
+  @ApiPropertyOptional({ example: 'Bus Route Delay' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  subcategory?: string | null;
+
+  @ApiPropertyOptional({ enum: GRIEVANCE_PRIORITIES, example: 'medium' })
+  @IsOptional()
+  @IsIn(GRIEVANCE_PRIORITIES)
+  priority?: GrievancePriority;
+
+  @ApiProperty({ example: 'Bus 4 morning pickup delayed by 45 mins' })
+  @Transform(trim)
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  subject: string;
+
+  @ApiProperty({ example: 'Bus arrived at 08:35 AM instead of 07:50 AM with no prior alert.' })
+  @Transform(trim)
+  @IsString()
+  @MinLength(5)
+  description: string;
+}
+
+export class ParentGrievanceQueryDto extends ListQueryDto {
+  @ApiPropertyOptional({ enum: GRIEVANCE_STATUSES, example: 'in_progress' })
+  @IsOptional()
+  @IsIn(GRIEVANCE_STATUSES)
+  status?: GrievanceStatus;
+}
+
 export class AssignGrievanceDto {
   @ApiProperty({ example: 4 })
   @Type(() => Number)

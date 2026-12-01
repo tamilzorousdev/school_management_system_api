@@ -15,10 +15,9 @@ runSeed('Demo Library Seed', async (manager) => {
     console.error('Demo school not found');
     return;
   }
-  const bookCount: { c: number }[] = await manager.query(
-    `SELECT count(*)::int AS c FROM books WHERE school_id = $1`,
-    [school.id],
-  );
+  const bookCount: { c: number }[] = await manager.query(`SELECT count(*)::int AS c FROM books WHERE school_id = $1`, [
+    school.id,
+  ]);
   const auditCount: { c: number }[] = await manager.query(
     `SELECT count(*)::int AS c FROM library_stock_audits WHERE school_id = $1`,
     [school.id],

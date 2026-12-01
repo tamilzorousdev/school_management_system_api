@@ -238,21 +238,15 @@ export async function seedDemoMeetings(manager: EntityManager, school: School): 
     const parentUserId = Number(pair.parent_user_id);
 
     const scheduledAt =
-      spec.status === 'in_progress'
-        ? new Date(nowMs - 5 * 60_000)
-        : new Date(nowMs + spec.offsetHours * 3_600_000);
+      spec.status === 'in_progress' ? new Date(nowMs - 5 * 60_000) : new Date(nowMs + spec.offsetHours * 3_600_000);
     const extendedMinutes = spec.extendedMinutes ?? 0;
-    const scheduledEndAt = new Date(
-      scheduledAt.getTime() + (spec.durationMinutes + extendedMinutes) * 60_000,
-    );
+    const scheduledEndAt = new Date(scheduledAt.getTime() + (spec.durationMinutes + extendedMinutes) * 60_000);
 
     const creatorId = spec.scheduledBy === 'teacher' ? teacherUserId : parentUserId;
     const responderId = spec.scheduledBy === 'teacher' ? parentUserId : teacherUserId;
 
     const startedAt =
-      spec.status === 'completed' || spec.status === 'in_progress'
-        ? new Date(scheduledAt.getTime() + 60_000)
-        : null;
+      spec.status === 'completed' || spec.status === 'in_progress' ? new Date(scheduledAt.getTime() + 60_000) : null;
     const endedAt =
       spec.status === 'completed'
         ? new Date(scheduledAt.getTime() + (spec.durationMinutes + extendedMinutes - 1) * 60_000)
@@ -300,7 +294,7 @@ export async function seedDemoMeetings(manager: EntityManager, school: School): 
           author_party: 'teacher',
           body: spec.teacherNote.body,
           shared: spec.teacherNote.shared,
-          shared_at: spec.teacherNote.shared ? endedAt ?? new Date() : null,
+          shared_at: spec.teacherNote.shared ? (endedAt ?? new Date()) : null,
           created_by: teacherUserId,
         }),
       );
@@ -317,7 +311,7 @@ export async function seedDemoMeetings(manager: EntityManager, school: School): 
           author_party: 'parent',
           body: spec.parentNote.body,
           shared: spec.parentNote.shared,
-          shared_at: spec.parentNote.shared ? endedAt ?? new Date() : null,
+          shared_at: spec.parentNote.shared ? (endedAt ?? new Date()) : null,
           created_by: parentUserId,
         }),
       );

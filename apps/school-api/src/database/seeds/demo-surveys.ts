@@ -111,7 +111,12 @@ const SURVEY_TEMPLATES: {
       {
         type: 'multi_choice',
         text: 'Which workshop topics would help you most this semester?',
-        options: ['Interactive Smartboard Tools', 'Differentiated Assessment', 'Classroom Wellbeing', 'AI Lesson Planning'],
+        options: [
+          'Interactive Smartboard Tools',
+          'Differentiated Assessment',
+          'Classroom Wellbeing',
+          'AI Lesson Planning',
+        ],
         is_required: true,
       },
       {
@@ -211,8 +216,7 @@ const SURVEY_SPECS: SurveySpec[] = [
   },
   {
     title: 'Teacher PD & Smartboard Workshop Preferences',
-    description:
-      'Vote on the topics and schedule for next month’s faculty development workshop.',
+    description: 'Vote on the topics and schedule for next month’s faculty development workshop.',
     audience: 'staff',
     staffGroups: ['teachers'],
     status: 'open',
@@ -223,7 +227,12 @@ const SURVEY_SPECS: SurveySpec[] = [
       {
         type: 'multi_choice',
         text: 'Select up to 2 sessions you would like to attend',
-        options: ['Smartboard Interactive Quizzes', 'Competency-Based Rubrics', 'Student Wellbeing', 'Lab Safety Refresh'],
+        options: [
+          'Smartboard Interactive Quizzes',
+          'Competency-Based Rubrics',
+          'Student Wellbeing',
+          'Lab Safety Refresh',
+        ],
         is_required: true,
         sampleAnswers: [
           ['Smartboard Interactive Quizzes', 'Competency-Based Rubrics'],
@@ -242,8 +251,7 @@ const SURVEY_SPECS: SurveySpec[] = [
   },
   {
     title: 'School Bus Safety & Punctuality Feedback',
-    description:
-      'Anonymous feedback on bus driver courtesy, route timing, and vehicle cleanliness.',
+    description: 'Anonymous feedback on bus driver courtesy, route timing, and vehicle cleanliness.',
     audience: 'parents',
     isAnonymous: true,
     status: 'closed',
@@ -277,8 +285,7 @@ const SURVEY_SPECS: SurveySpec[] = [
   },
   {
     title: 'Annual Sports Day Volunteer & Seating Form',
-    description:
-      'Scheduled survey to confirm parent attendance count and volunteer interest for Annual Sports Day.',
+    description: 'Scheduled survey to confirm parent attendance count and volunteer interest for Annual Sports Day.',
     audience: 'everyone',
     status: 'scheduled',
     sendAtOffsetDays: 2,
@@ -302,8 +309,7 @@ const SURVEY_SPECS: SurveySpec[] = [
   },
   {
     title: 'Summer Activity Camp & Hobby Club Sign-up',
-    description:
-      'Draft form to gauge student interest in Robotics, Chess, Classical Music, and Athletics clubs.',
+    description: 'Draft form to gauge student interest in Robotics, Chess, Classical Music, and Athletics clubs.',
     audience: 'parents',
     status: 'draft',
     closesOffsetDays: 20,
@@ -393,10 +399,7 @@ export async function seedDemoSurveys(manager: EntityManager, school: School): P
     [schoolId, year.id],
   );
 
-  const parentMap = new Map<
-    number,
-    { user_id: number; name: string; students: RecipientStudent[] }
-  >();
+  const parentMap = new Map<number, { user_id: number; name: string; students: RecipientStudent[] }>();
   for (const r of parentRows) {
     const uid = Number(r.user_id);
     if (!parentMap.has(uid)) {
