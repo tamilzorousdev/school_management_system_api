@@ -39,4 +39,13 @@ export class ReportCardSignature extends SchoolScopedEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   parent_signature_updated_at: Date | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  remark: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  remark_by_user_id: number | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  remark_updated_at: Date | null;
 }

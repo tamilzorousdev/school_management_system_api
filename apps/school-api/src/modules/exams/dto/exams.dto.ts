@@ -677,6 +677,18 @@ export class TeacherExamSectionDto {
 }
 
 export class TeacherExamDto extends ExamRefDto {
+  @ApiProperty({ example: 1 })
+  academic_year_id: number;
+
+  @ApiProperty({ example: 2, nullable: true, type: Number })
+  term_id: number | null;
+
+  @ApiProperty({ type: RefDto })
+  academic_year: RefDto;
+
+  @ApiProperty({ type: RefDto, nullable: true })
+  term: RefDto | null;
+
   @ApiProperty({ type: [TeacherExamSectionDto] })
   sections: TeacherExamSectionDto[];
 }

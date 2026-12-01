@@ -1085,7 +1085,7 @@ Grades (CBSE-like, on the percentage): A1 91+, A2 81+, B1 71+, B2 61+, C1 51+, C
 
 | Call                                                                     | Screen                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /mobile/teacher/exams`                                              | Exams this year with my sections and the subjects I can enter (class teacher: every subject), each with `entered` / `total`                                                                                                                                                                                         |
+| `GET /mobile/teacher/exams` | Exams this year (`academic_year_id`, `term_id`, `academic_year`, `term`) with my sections and the subjects I can enter (class teacher: every subject), each with `entered` / `total` |
 | `GET /mobile/teacher/exams/{id}/sections/{sectionId}/marks?subject_id=4` | Marks sheet in roll order: `marks`, `is_absent`, `entered`; `editable` is false once results are published                                                                                                                                                                                                          |
 | `PUT /mobile/teacher/exams/{id}/sections/{sectionId}/marks?subject_id=4` | `{ "items": [{ "student_id": 12, "marks": 78.5, "is_absent": false }] }`. Marks 0 to max marks; `is_absent: true` saves an absence; `marks: null` with `is_absent: false` clears. Some or all students. `400 VALIDATION_FAILED` with `errors[].field` `items.N.marks`; `403 NOT_YOUR_SUBJECT`; `409 EXAM_PUBLISHED` |
 | `GET /mobile/teacher/sections/{id}/ranking?exam_id=1`                    | Students by rank. Without `exam_id`: the latest published exam of the section's class; `exam` is `null` when there is none                                                                                                                                                                                          |
@@ -1156,13 +1156,18 @@ Grades (CBSE-like, on the percentage): A1 91+, A2 81+, B1 71+, B2 61+, C1 51+, C
 
 One marksheet for a student built from the **published** exams of an academic year.
 
-| Call                                               | Who          | Returns                                                                                               |
-| -------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------- |
-| `GET /admin/students/{id}/report-card`             | `exams.view` | Report card JSON                                                                                      |
-| `GET /admin/students/{id}/report-card/pdf`         | `exams.view` | A4 PDF (inline, for print)                                                                            |
+| Call | Who | Returns |
+| --- | --- | --- |
+| `GET /admin/students/{id}/report-card` | `exams.view` | Report card JSON |
+| `PUT /admin/students/{id}/report-card/remark` | `exams.manage` | Save or clear overall teacher remark (`{ academic_year_id?, term_id?, exam_id?, remark }`; `null`/`""` clears to auto remark); returns updated `ReportCardDto` |
+| `GET /admin/students/{id}/report-card/pdf` | `exams.view` | A4 PDF (inline, for print) |
 | `GET /admin/report-cards/sections/{sectionId}/pdf` | `exams.view` | One PDF with a page per student, roll-number order; students without results in the scope are skipped |
-| `GET /mobile/parent/children/{id}/report-card`     | Parent       | Report card JSON                                                                                      |
-| `GET /mobile/parent/children/{id}/report-card/pdf` | Parent       | A4 PDF (download)                                                                                     |
+| `GET /mobile/teacher/sections/{id}/report-cards/signatures` | Class teacher | Section roster with signature state, `remark`, `auto_remark`, `remark_by_name` and `remark_updated_at` for `?term_id=&exam_id=` |
+| `POST /mobile/teacher/sections/{id}/report-cards/sign` | Class teacher | Sign all students in the section (`{ term_id?, exam_id?, remark? }`; omitting `remark` keeps existing per-student remarks) |
+| `POST /mobile/teacher/students/{id}/report-card/sign` | Class teacher | Sign one student's report card (`{ academic_year_id?, term_id?, exam_id?, remark? }`) |
+| `PUT /mobile/teacher/students/{id}/report-card/remark` | Class teacher | Set or clear overall remark pre- or post-sign without altering signature state; returns updated `ReportCardDto` |
+| `GET /mobile/parent/children/{id}/report-card` | Parent | Report card JSON |
+| `GET /mobile/parent/children/{id}/report-card/pdf` | Parent | A4 PDF (download) |
 
 Query (all optional): `academic_year_id` (default: the current year, else the latest enrollment), then **one** scope: nothing = the whole year with every term side by side, `term_id` = only that term, `exam_id` = only that exam (wins over `term_id`). The section PDF takes `term_id` / `exam_id` only (the section fixes the year).
 
@@ -1171,9 +1176,9 @@ Query (all optional): `academic_year_id` (default: the current year, else the la
 - `subjects[]`: languages first, then theory, practical and activity, each by name. `cells[]` has one entry per column (`null` when the subject was not in that exam; `passed: null` when marks are not entered). The row's `total`, `max_total`, `percent`, `grade` add up every exam; `passed` is false when the total is below the sum of the pass marks.
 - `overall`: totals of the complete exams. `result` is `fail` only when a subject's combined total is below its combined pass marks, so one weak unit test does not fail the year.
 - `attendance`: daily attendance (period 0) in `scope.from`–`scope.to` (term or year dates, never after today). `late` counts as present, `half_day` as half.
-- `remarks` (from the overall percentage), `grade_scale`, `options` (`academic_years`, `terms`, `exams` for the pickers) and `pdf_path`.
+- `remarks` (`teacher_remark ?? auto_remark`), `teacher_remark` (nullable override, max 500 chars), `auto_remark` (from the overall percentage), `remark_by` (`{ id, name }` | null), `remark_updated_at`, `grade_scale`, `options` (`academic_years`, `terms`, `exams` for the pickers) and `pdf_path`. The A4 PDF prints the overall remark box above the signatures.
 
-Errors: `404 STUDENT_NOT_FOUND`, `ENROLLMENT_NOT_FOUND`, `TERM_NOT_FOUND`, `EXAM_NOT_FOUND`, `SECTION_NOT_FOUND`, `CHILD_NOT_FOUND`; the PDFs give `404 NO_PUBLISHED_RESULTS` when there is nothing to print.
+Errors: `403 NOT_CLASS_TEACHER` (teacher routes restricted to the section's class teacher), `404 STUDENT_NOT_FOUND`, `ENROLLMENT_NOT_FOUND`, `TERM_NOT_FOUND`, `EXAM_NOT_FOUND`, `SECTION_NOT_FOUND`, `CHILD_NOT_FOUND`; the PDFs and remark/sign scope checks give `404 NO_PUBLISHED_RESULTS` when nothing is published yet.
 
 ## Online tests and quizzes (3.7)
 

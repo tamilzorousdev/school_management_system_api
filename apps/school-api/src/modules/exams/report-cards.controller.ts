@@ -1,10 +1,24 @@
-import { Body, Controller, Get, HttpStatus, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpStatus, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ApiEnvelope, ApiErrors, AuthUser, CurrentUser, RequirePermissions, RequireRoles } from '@app/common';
+import {
+  ApiEnvelope,
+  ApiErrors,
+  AuthUser,
+  CurrentUser,
+  RequirePermissions,
+  RequireRoles,
+  ResponseMessage,
+} from '@app/common';
 import { ApiPdf, pdfFile } from '../../shared/pdf-response';
 import { ApiSchoolHeader, SchoolId } from '../../shared/school-context';
 import { PERMISSIONS, ROLES } from '../access/access.catalog';
-import { ReportCardDto, ReportCardQueryDto, SectionReportCardQueryDto, SignReportCardDto } from './dto/report-card.dto';
+import {
+  ReportCardDto,
+  ReportCardQueryDto,
+  SectionReportCardQueryDto,
+  SignReportCardDto,
+  UpdateReportCardRemarkDto,
+} from './dto/report-card.dto';
 import { ReportCardsService } from './report-cards.service';
 import { PARENT_MODULE_TAGS } from '../mobile/parent-modules.catalog';
 
@@ -41,6 +55,24 @@ export class StudentReportCardController {
   @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND)
   async pdf(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number, @Query() query: ReportCardQueryDto) {
     return pdfFile(await this.cards.pdf(schoolId, id, query));
+  }
+
+  @Put(':id/report-card/remark')
+  @RequirePermissions(PERMISSIONS.EXAMS_MANAGE)
+  @ResponseMessage('Report card remark saved')
+  @ApiOperation({
+    summary: 'Set or clear the overall teacher remark on a student report card',
+    description: `${SCOPE_HELP} Send null or an empty string for remark to revert to the automatic remark.`,
+  })
+  @ApiEnvelope(ReportCardDto)
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND)
+  updateRemark(
+    @SchoolId() schoolId: number,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateReportCardRemarkDto,
+  ) {
+    return this.cards.updateRemark(schoolId, user.id, id, dto);
   }
 }
 

@@ -642,6 +642,7 @@ export class ExamsService {
     const [exams, sectionClasses] = await Promise.all([
       this.exams.find({
         where: { school_id: schoolId, academic_year_id: year.id },
+        relations: { academic_year: true, term: true },
         order: { start_date: 'DESC', id: 'DESC' },
       }),
       this.dataSource.query(`SELECT id, class_id FROM sections WHERE id = ANY($1)`, [sectionIds]) as Promise<
@@ -664,6 +665,12 @@ export class ExamsService {
     return exams
       .map((exam) => ({
         ...this.ref(exam),
+        academic_year_id: exam.academic_year_id,
+        term_id: exam.term_id,
+        academic_year: exam.academic_year
+          ? { id: exam.academic_year.id, name: exam.academic_year.name }
+          : { id: year.id, name: year.name },
+        term: exam.term ? { id: exam.term.id, name: exam.term.name } : null,
         sections: classes
           .map((item) => ({
             section_id: item.section_id,
