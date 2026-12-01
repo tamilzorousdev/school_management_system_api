@@ -50,6 +50,8 @@ export class MobileTeacherAppController {
       '| COMBINED_CLASS_TODAY | Students of another section sit in the teacher’s class today | info | timetable |',
       '| LEAVE_REQUESTS_PENDING | Parent leave requests waiting for the class teacher | info | student_leaves |',
       '| STAFF_LEAVE_APPROVALS | Staff leave waiting for me as HOD or principal | info | staff_leave_approvals |',
+      '| HOMEWORK_TO_GRADE | Submitted homework waiting to be graded | info | diary |',
+      '| MARKS_PENDING | Open exam subject sheets still missing marks | info | exams |',
       '| UNREAD_ALERTS | Unread in-app notifications | info | notifications |',
       '| SCHOOL_BANNER | Image banner posted by the school office (event, holiday, notice); always after the alerts. Show `image_url`; open `action.params.url` when screen is link | info | link or home |',
     ].join('\n'),
@@ -172,13 +174,13 @@ export class MobileParentBannerController {
 
   @Get('banner')
   @ApiOperation({
-    summary: 'Image banners for the Parent app home screen (events, holidays, notices)',
+    summary: 'Alerts and image banners for the Parent app home screen (holidays, unread alerts, notices)',
     description:
-      'Live banners the school office posted for parents or everyone, in the order the office set. Each item has code SCHOOL_BANNER, title, message, image_url, thumbnail_url and action (link with params.url, or home). Empty list when there is nothing to show.',
+      'Holiday and unread notification alerts followed by live banners the school office posted for parents or everyone. Empty list when there is nothing to show.',
   })
   @ApiEnvelope(BannerListDto)
   banners(@CurrentUser() user: AuthUser) {
-    return this.banner.parent(this.access.teacherSchool(user));
+    return this.banner.parent(this.access.teacherSchool(user), user);
   }
 
   @Get('holidays')

@@ -46,6 +46,7 @@ import { ParentPreviewService } from './parent-preview.service';
 import { TeacherAppService } from './teacher-app.service';
 import { ParentTeachersService } from './parent-teachers.service';
 import { TeacherInsightsService } from './teacher-insights.service';
+import { MobileVersionController } from './mobile-version.controller';
 import { TeacherPreviewController } from './teacher-preview.controller';
 import { TeacherPreviewService } from './teacher-preview.service';
 
@@ -100,6 +101,7 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     TeacherPreviewController,
     MobileParentLibraryController,
     MobileTeacherLibraryController,
+    MobileVersionController,
   ],
   providers: [
     MobileAccessService,
@@ -110,6 +112,6 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     ParentPreviewService,
     TeacherPreviewService,
   ],
-  exports: [MobileAccessService],
+  exports: [MobileAccessService, BannerService],
 })
 export class MobileModule {}

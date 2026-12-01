@@ -172,6 +172,15 @@ export const queueConfig = registerAs('queue', () => ({
   maxRetries: Number(process.env.QUEUE_MAX_RETRIES ?? 3),
 }));
 
+export const mobileVersionConfig = registerAs('mobileVersion', () => ({
+  minVersion: (process.env.MOBILE_MIN_VERSION ?? '0.0.0').trim(),
+  minAndroidVersion: (process.env.MOBILE_MIN_VERSION_ANDROID ?? '').trim(),
+  minIosVersion: (process.env.MOBILE_MIN_VERSION_IOS ?? '').trim(),
+  latestVersion: (process.env.MOBILE_LATEST_VERSION ?? '').trim() || null,
+  androidStoreUrl: (process.env.MOBILE_ANDROID_STORE_URL ?? '').trim() || null,
+  iosStoreUrl: (process.env.MOBILE_IOS_STORE_URL ?? '').trim() || null,
+}));
+
 export type AppConfig = ConfigType<typeof appConfig>;
 export type DbConfig = ConfigType<typeof dbConfig>;
 export type AuthConfig = ConfigType<typeof authConfig>;
@@ -187,6 +196,7 @@ export type TransportConfig = ConfigType<typeof transportConfig>;
 export type VideoConfig = ConfigType<typeof videoConfig>;
 export type PaymentsConfig = ConfigType<typeof paymentsConfig>;
 export type LibraryConfig = ConfigType<typeof libraryConfig>;
+export type MobileVersionConfig = ConfigType<typeof mobileVersionConfig>;
 
 export const ALL_CONFIGS = [
   appConfig,
@@ -205,4 +215,5 @@ export const ALL_CONFIGS = [
   libraryConfig,
   queueConfig,
   paymentsConfig,
+  mobileVersionConfig,
 ];

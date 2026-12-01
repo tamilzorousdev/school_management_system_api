@@ -1,4 +1,4 @@
-import { BannerDto, BannerSeverity } from './dto/banner.dto';
+import { BannerDto, BannerSeverity, TeacherPendingWorkDto } from './dto/banner.dto';
 
 export interface TeacherDayFacts {
   holiday: string | null;
@@ -13,6 +13,8 @@ export interface TeacherDayFacts {
   unmarkedSections: { id: number; name: string }[];
   pendingLeaves: number;
   staffApprovals: number;
+  homeworkToGrade?: number;
+  marksPending?: number;
   unread: number;
 }
 
@@ -114,6 +116,28 @@ export function teacherBanners(facts: TeacherDayFacts): BannerDto[] {
       action: { screen: 'staff_leave_approvals' },
     });
   }
+  const homeworkToGrade = facts.homeworkToGrade ?? 0;
+  if (homeworkToGrade > 0) {
+    banners.push({
+      code: 'HOMEWORK_TO_GRADE',
+      severity: 'info',
+      title: 'Homework to grade',
+      message: `${plural(homeworkToGrade, 'submission', 'submissions')} waiting for your review.`,
+      count: homeworkToGrade,
+      action: { screen: 'diary' },
+    });
+  }
+  const marksPending = facts.marksPending ?? 0;
+  if (marksPending > 0) {
+    banners.push({
+      code: 'MARKS_PENDING',
+      severity: 'info',
+      title: 'Marks pending',
+      message: `${plural(marksPending, 'subject sheet', 'subject sheets')} still need marks.`,
+      count: marksPending,
+      action: { screen: 'exams' },
+    });
+  }
   if (facts.unread) {
     banners.push({
       code: 'UNREAD_ALERTS',
@@ -125,6 +149,16 @@ export function teacherBanners(facts: TeacherDayFacts): BannerDto[] {
     });
   }
   return banners.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
+}
+
+export function teacherPendingWork(facts: TeacherDayFacts): TeacherPendingWorkDto {
+  const offDay = facts.sunday || Boolean(facts.holiday);
+  return {
+    attendance_unmarked: offDay || Boolean(facts.leaveType) ? 0 : facts.unmarkedSections.length,
+    homework_to_grade: facts.homeworkToGrade ?? 0,
+    approvals: facts.pendingLeaves + facts.staffApprovals,
+    marks_pending: facts.marksPending ?? 0,
+  };
 }
 
 export interface SchoolBannerSource {
@@ -150,6 +184,7 @@ export interface ParentDayFacts {
   holiday: string | null;
   upcomingHoliday?: { name: string; date: string; daysUntil: number } | null;
   sunday: boolean;
+  unread?: number;
 }
 
 export function parentBanners(facts: ParentDayFacts, rows: SchoolBannerSource[]): BannerDto[] {
@@ -172,5 +207,42 @@ export function parentBanners(facts: ParentDayFacts, rows: SchoolBannerSource[])
       action: { screen: 'holidays' },
     });
   }
+  if (facts.unread) {
+    banners.push({
+      code: 'UNREAD_ALERTS',
+      severity: 'info',
+      title: 'Unread notifications',
+      message: `You have ${plural(facts.unread, 'unread notification', 'unread notifications')}.`,
+      count: facts.unread,
+      action: { screen: 'notifications' },
+    });
+  }
   return [...banners, ...schoolBanners(rows)];
+}
+
+export interface OfficeDayFacts {
+  holiday: string | null;
+  upcomingHoliday?: { name: string; date: string; daysUntil: number } | null;
+  sunday: boolean;
+  leaveType: string | null;
+  checkedIn: boolean;
+  reportingTime: string;
+  now: string;
+  unread: number;
+}
+
+export function officeBanners(facts: OfficeDayFacts, rows: SchoolBannerSource[]): BannerDto[] {
+  return [
+    ...teacherBanners({
+      ...facts,
+      proxies: [],
+      combined: [],
+      unmarkedSections: [],
+      pendingLeaves: 0,
+      staffApprovals: 0,
+      homeworkToGrade: 0,
+      marksPending: 0,
+    }),
+    ...schoolBanners(rows),
+  ];
 }

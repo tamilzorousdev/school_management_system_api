@@ -1,4 +1,4 @@
-import { teacherBanners, TeacherDayFacts } from './banner.logic';
+import { officeBanners, parentBanners, teacherBanners, TeacherDayFacts, teacherPendingWork } from './banner.logic';
 
 const day = (patch: Partial<TeacherDayFacts> = {}): TeacherDayFacts => ({
   holiday: null,
@@ -81,5 +81,56 @@ describe('teacherBanners', () => {
       message: 'Deepavali on 2026-11-08 (in 2 days). School will remain closed.',
       action: { screen: 'holidays' },
     });
+  });
+
+  it('adds homework to grade and marks pending banners and summarizes pending counts', () => {
+    const facts = day({
+      unmarkedSections: [{ id: 5, name: '3 - A' }],
+      pendingLeaves: 2,
+      staffApprovals: 1,
+      homeworkToGrade: 4,
+      marksPending: 3,
+    });
+    expect(teacherBanners(facts).map((b) => b.code)).toEqual([
+      'ATTENDANCE_NOT_MARKED',
+      'LEAVE_REQUESTS_PENDING',
+      'STAFF_LEAVE_APPROVALS',
+      'HOMEWORK_TO_GRADE',
+      'MARKS_PENDING',
+    ]);
+    expect(teacherPendingWork(facts)).toEqual({
+      attendance_unmarked: 1,
+      homework_to_grade: 4,
+      approvals: 3,
+      marks_pending: 3,
+    });
+    expect(teacherPendingWork(day({ ...facts, holiday: 'Pongal' })).attendance_unmarked).toBe(0);
+  });
+});
+
+describe('parentBanners & officeBanners', () => {
+  it('adds unread alerts to parent banners before school posters', () => {
+    const banners = parentBanners({ holiday: null, sunday: false, unread: 2 }, [
+      { title: 'Annual Day', message: null, link_url: null, image: null },
+    ]);
+    expect(banners.map((b) => b.code)).toEqual(['UNREAD_ALERTS', 'SCHOOL_BANNER']);
+    expect(banners[0]!.action.screen).toBe('notifications');
+  });
+
+  it('builds check-in and unread alerts for AO banners', () => {
+    const banners = officeBanners(
+      {
+        holiday: null,
+        sunday: false,
+        leaveType: null,
+        checkedIn: false,
+        reportingTime: '08:45',
+        now: '09:15',
+        unread: 3,
+      },
+      [],
+    );
+    expect(banners.map((b) => b.code)).toEqual(['CHECK_IN_PENDING', 'UNREAD_ALERTS']);
+    expect(banners[0]!.severity).toBe('warning');
   });
 });

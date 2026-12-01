@@ -8,7 +8,14 @@ import { StaffLeaveService } from '../staff-leave/staff-leave.service';
 import { TimetableService } from '../timetable/timetable.service';
 import { AppBannersService } from '../app-banners/app-banners.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { parentBanners, schoolBanners, teacherBanners } from './banner.logic';
+import {
+  officeBanners,
+  parentBanners,
+  schoolBanners,
+  teacherBanners,
+  TeacherDayFacts,
+  teacherPendingWork,
+} from './banner.logic';
 import { BannerListDto } from './dto/banner.dto';
 
 const GROUPS: Record<string, string> = { all: 'all students', boys: 'the boys', girls: 'the girls' };
@@ -41,6 +48,8 @@ export class BannerService {
       combined,
       unmarked,
       [leaves],
+      [homework],
+      [marksPending],
       unread,
     ] = await Promise.all([
       this.timetable.periods(schoolId),
@@ -104,56 +113,101 @@ export class BannerService {
            WHERE r.school_id = $1 AND r.status = 'pending' AND r.deleted_at IS NULL AND sec.class_teacher_user_id = $2`,
         [schoolId, user.id],
       ),
+      query<{ count: string }>(
+        `SELECT COUNT(*) AS count
+         FROM diary_submissions s
+         JOIN diary_entries d ON d.id = s.entry_id
+         JOIN academic_years y ON y.id = d.academic_year_id AND y.is_current
+         WHERE d.school_id = $1 AND d.created_by = $2 AND d.type = 'homework'
+           AND d.status = 'published' AND d.deleted_at IS NULL AND s.status = 'submitted'`,
+        [schoolId, user.id],
+      ),
+      query<{ count: string }>(
+        `WITH teacher_sections AS (
+           SELECT sec.id AS section_id, sec.class_id, sec.academic_year_id,
+                  (sec.class_teacher_user_id = $2) AS is_class_teacher
+           FROM sections sec
+           JOIN academic_years y ON y.id = sec.academic_year_id AND y.is_current
+           WHERE sec.school_id = $1 AND sec.deleted_at IS NULL
+             AND (sec.class_teacher_user_id = $2
+                  OR EXISTS (SELECT 1 FROM teacher_assignments ta
+                             WHERE ta.section_id = sec.id AND ta.teacher_user_id = $2 AND ta.deleted_at IS NULL))
+         ),
+         section_roster AS (
+           SELECT ts.section_id, COUNT(s.id) AS total
+           FROM teacher_sections ts
+           JOIN student_enrollments e ON e.section_id = ts.section_id AND e.academic_year_id = ts.academic_year_id
+           JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL AND s.status = 'active'
+           GROUP BY ts.section_id
+         )
+         SELECT COUNT(*) AS count
+         FROM exams x
+         JOIN exam_subjects es ON es.exam_id = x.id
+         JOIN teacher_sections ts ON ts.academic_year_id = x.academic_year_id AND ts.class_id = es.class_id
+         JOIN section_roster sr ON sr.section_id = ts.section_id
+         WHERE x.school_id = $1 AND x.status = 'draft' AND x.deleted_at IS NULL AND x.start_date <= $3
+           AND (es.exam_date IS NULL OR es.exam_date <= $3)
+           AND (ts.is_class_teacher
+                OR EXISTS (SELECT 1 FROM teacher_assignments ta
+                           WHERE ta.section_id = ts.section_id AND ta.subject_id = es.subject_id
+                             AND ta.teacher_user_id = $2 AND ta.deleted_at IS NULL))
+           AND (SELECT COUNT(*) FROM exam_marks m
+                JOIN student_enrollments e ON e.student_id = m.student_id AND e.academic_year_id = x.academic_year_id
+                JOIN students s ON s.id = m.student_id AND s.deleted_at IS NULL AND s.status = 'active'
+                WHERE m.exam_id = x.id AND e.section_id = ts.section_id AND m.subject_id = es.subject_id) < sr.total`,
+        [schoolId, user.id, date],
+      ),
       this.notifications.unreadCount(user.id, 'staff'),
     ]);
     const startOf = (periodNo: number) => periods.find((item) => item.period_no === Number(periodNo))?.start_time ?? '';
     const posters = schoolBanners(await this.appBanners.liveFor(schoolId, 'staff'));
+    const facts: TeacherDayFacts = {
+      holiday: holiday?.name ?? null,
+      upcomingHoliday: upcoming
+        ? {
+            name: upcoming.name,
+            date: upcoming.date,
+            daysUntil: Math.max(
+              1,
+              Math.round((Date.parse(`${upcoming.date}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86400000),
+            ),
+          }
+        : null,
+      sunday: weekday(date) === 0,
+      leaveType: leave?.name ?? null,
+      checkedIn: Boolean(checkIn),
+      reportingTime: school?.reporting ?? '08:45',
+      now: clock(this.app.timeZone),
+      proxies: proxies.map((row) => ({
+        ...row,
+        period_no: Number(row.period_no),
+        start_time: startOf(row.period_no),
+      })),
+      combined: combined.map((row) => ({
+        period_no: Number(row.period_no),
+        from: row.from_section,
+        group: GROUPS[row.student_group] ?? 'students',
+        section: row.to_section,
+        start_time: startOf(row.period_no),
+      })),
+      unmarkedSections: unmarked.map((row) => ({ id: Number(row.id), name: row.name })),
+      pendingLeaves: Number(leaves?.count ?? 0),
+      staffApprovals: (await this.staffLeaves.approvals(user)).filter((leave) => leave.staff.id !== user.id).length,
+      homeworkToGrade: Number(homework?.count ?? 0),
+      marksPending: Number(marksPending?.count ?? 0),
+      unread,
+    };
     return {
       date,
-      banners: [
-        ...teacherBanners({
-          holiday: holiday?.name ?? null,
-          upcomingHoliday: upcoming
-            ? {
-                name: upcoming.name,
-                date: upcoming.date,
-                daysUntil: Math.max(
-                  1,
-                  Math.round((Date.parse(`${upcoming.date}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86400000),
-                ),
-              }
-            : null,
-          sunday: weekday(date) === 0,
-          leaveType: leave?.name ?? null,
-          checkedIn: Boolean(checkIn),
-          reportingTime: school?.reporting ?? '08:45',
-          now: clock(this.app.timeZone),
-          proxies: proxies.map((row) => ({
-            ...row,
-            period_no: Number(row.period_no),
-            start_time: startOf(row.period_no),
-          })),
-          combined: combined.map((row) => ({
-            period_no: Number(row.period_no),
-            from: row.from_section,
-            group: GROUPS[row.student_group] ?? 'students',
-            section: row.to_section,
-            start_time: startOf(row.period_no),
-          })),
-          unmarkedSections: unmarked.map((row) => ({ id: Number(row.id), name: row.name })),
-          pendingLeaves: Number(leaves?.count ?? 0),
-          staffApprovals: (await this.staffLeaves.approvals(user)).filter((leave) => leave.staff.id !== user.id).length,
-          unread,
-        }),
-        ...posters,
-      ],
+      banners: [...teacherBanners(facts), ...posters],
+      pending: teacherPendingWork(facts),
     };
   }
 
-  async parent(schoolId: number): Promise<BannerListDto> {
+  async parent(schoolId: number, user: AuthUser): Promise<BannerListDto> {
     const date = todayIn(this.app.timeZone);
     const query = <T>(sql: string, params: unknown[]) => this.dataSource.query(sql, params) as Promise<T[]>;
-    const [[holiday], [upcoming], posters] = await Promise.all([
+    const [[holiday], [upcoming], posters, unread] = await Promise.all([
       query<{ name: string }>(
         `SELECT name FROM holidays WHERE school_id = $1 AND deleted_at IS NULL AND type <> 'event'
          AND date <= $2 AND COALESCE(end_date, date) >= $2 AND class_ids IS NULL LIMIT 1`,
@@ -167,6 +221,7 @@ export class BannerService {
         [schoolId, date],
       ),
       this.appBanners.liveFor(schoolId, 'parents'),
+      this.notifications.unreadCount(user.id, 'parent'),
     ]);
     return {
       date,
@@ -184,6 +239,64 @@ export class BannerService {
               }
             : null,
           sunday: weekday(date) === 0,
+          unread,
+        },
+        posters,
+      ),
+    };
+  }
+
+  async office(schoolId: number, user: AuthUser): Promise<BannerListDto> {
+    const date = todayIn(this.app.timeZone);
+    const query = <T>(sql: string, params: unknown[]) => this.dataSource.query(sql, params) as Promise<T[]>;
+    const [[school], [holiday], [upcoming], [leave], [checkIn], unread, posters] = await Promise.all([
+      query<{ reporting: string }>(`SELECT staff_reporting_time AS reporting FROM schools WHERE id = $1`, [schoolId]),
+      query<{ name: string }>(
+        `SELECT name FROM holidays WHERE school_id = $1 AND deleted_at IS NULL AND type <> 'event'
+         AND date <= $2 AND COALESCE(end_date, date) >= $2 AND class_ids IS NULL LIMIT 1`,
+        [schoolId, date],
+      ),
+      query<{ name: string; date: string }>(
+        `SELECT name, to_char(date, 'YYYY-MM-DD') AS date FROM holidays
+         WHERE school_id = $1 AND deleted_at IS NULL AND type <> 'event'
+         AND date > $2 AND date <= (CAST($2 AS date) + INTERVAL '7 days') AND class_ids IS NULL
+         ORDER BY date ASC LIMIT 1`,
+        [schoolId, date],
+      ),
+      query<{ name: string }>(
+        `SELECT lt.name FROM staff_leave_requests l JOIN leave_types lt ON lt.id = l.leave_type_id
+         WHERE l.school_id = $1 AND l.user_id = $2 AND l.status = 'approved' AND l.deleted_at IS NULL
+         AND l.from_date <= $3 AND l.to_date >= $3 LIMIT 1`,
+        [schoolId, user.id, date],
+      ),
+      query<{ id: number }>(
+        `SELECT id FROM staff_attendance WHERE school_id = $1 AND user_id = $2 AND date = $3 AND check_in_at IS NOT NULL LIMIT 1`,
+        [schoolId, user.id, date],
+      ),
+      this.notifications.unreadCount(user.id, 'office'),
+      this.appBanners.liveFor(schoolId, 'staff'),
+    ]);
+    return {
+      date,
+      banners: officeBanners(
+        {
+          holiday: holiday?.name ?? null,
+          upcomingHoliday: upcoming
+            ? {
+                name: upcoming.name,
+                date: upcoming.date,
+                daysUntil: Math.max(
+                  1,
+                  Math.round((Date.parse(`${upcoming.date}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86400000),
+                ),
+              }
+            : null,
+          sunday: weekday(date) === 0,
+          leaveType: leave?.name ?? null,
+          checkedIn: Boolean(checkIn),
+          reportingTime: school?.reporting ?? '08:45',
+          now: clock(this.app.timeZone),
+          unread,
         },
         posters,
       ),
