@@ -9,6 +9,7 @@ export const INVENTORY_TEMPLATES = {
   INVENTORY_WARRANTY_EXPIRING: 'INVENTORY_WARRANTY_EXPIRING',
   INVENTORY_LOW_STOCK: 'INVENTORY_LOW_STOCK',
   INVENTORY_TICKET_RESOLVED: 'INVENTORY_TICKET_RESOLVED',
+  INVENTORY_ASSET_REPORTED_LOST: 'INVENTORY_ASSET_REPORTED_LOST',
 } as const;
 
 const base = { category: 'inventory' as const, push: true, sms: 'never' as const, critical: false };
@@ -138,6 +139,22 @@ export const INVENTORY_TEMPLATE_CATALOG: TemplateDefinition[] = [
       ta: {
         title: '{{asset}} சரிசெய்யப்பட்டது',
         body: '{{asset}} ({{tag}}) க்கான {{ticket_no}} முடிந்தது: {{resolution}}.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    ...base,
+    code: INVENTORY_TEMPLATES.INVENTORY_ASSET_REPORTED_LOST,
+    text: {
+      en: {
+        title: '{{asset}} reported lost',
+        body: '{{by}} reported {{asset}} ({{tag}}) lost: {{note}}. Mark it lost or clear the report.',
+        sms_body: null,
+      },
+      ta: {
+        title: '{{asset}} காணவில்லை எனத் தெரிவிக்கப்பட்டது',
+        body: '{{by}} {{asset}} ({{tag}}) காணவில்லை எனத் தெரிவித்தார்: {{note}}. தொலைந்ததாகக் குறிக்கவும் அல்லது அறிக்கையை நீக்கவும்.',
         sms_body: null,
       },
     },

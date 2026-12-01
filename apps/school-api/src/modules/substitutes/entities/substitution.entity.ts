@@ -3,6 +3,9 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Update
 export const COVER_KINDS = ['proxy', 'combine'] as const;
 export type CoverKind = (typeof COVER_KINDS)[number];
 
+export const SUBSTITUTION_STATUSES = ['assigned', 'accepted', 'declined'] as const;
+export type SubstitutionStatus = (typeof SUBSTITUTION_STATUSES)[number];
+
 @Entity('substitutions')
 @Index('UQ_substitutions_slot_date', ['slot_id', 'date'], { unique: true })
 @Index('UQ_substitutions_teacher_period', ['substitute_user_id', 'date', 'period_no'], { unique: true })
@@ -44,6 +47,18 @@ export class Substitution {
 
   @Column({ type: 'int', nullable: true })
   assigned_by: number | null;
+
+  @Column({ type: 'varchar', length: 10, default: 'assigned' })
+  status: SubstitutionStatus;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  responded_at: Date | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  decline_reason: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  declined_user_id: number | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;

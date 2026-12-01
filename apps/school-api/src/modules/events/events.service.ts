@@ -4,8 +4,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, EntityManager, In, Repository } from 'typeorm';
 import { AppException, AuthUser, listQuery, offset, paginate, Paginated } from '@app/common';
 import { appConfig, AppConfig } from '../../config/configuration';
-import { currentYearId, onlyCurrentYear } from '../../shared/academic-year';
+import { currentYearId, currentYearSql, onlyCurrentYear } from '../../shared/academic-year';
 import { todayIn } from '../../shared/dates';
+import { ROLES } from '../access/access.catalog';
 import { TEMPLATES } from '../notifications/notification-templates.catalog';
 import { NotificationsService } from '../notifications/notifications.service';
 import { zoneOffset } from '../tracking/bus-timeline.logic';
@@ -17,14 +18,45 @@ import {
   EventQueryDto,
   EventResponseDto,
   EventResponsesQueryDto,
+  EventStaffResponseDto,
+  EventStaffResponsesQueryDto,
   MyEventDto,
   MyEventsQueryDto,
+  MyStaffEventDto,
   RsvpInputDto,
+  StaffEventsQueryDto,
+  StaffRsvpInputDto,
 } from './dto/event.dto';
-import { EventRsvp, EventTarget, RsvpResponse, SchoolEvent } from './entities/school-event.entity';
-import { ReminderKind, reminderDue, rsvpCounts, rsvpRefusal, scheduleErrors, whenText } from './events.logic';
+import { EventRsvp, EventStaffRsvp, EventTarget, RsvpResponse, SchoolEvent } from './entities/school-event.entity';
+import {
+  mergeUserIds,
+  ReminderKind,
+  reminderDue,
+  rsvpCounts,
+  rsvpRefusal,
+  scheduleErrors,
+  staffCounts,
+  staffRsvpRefusal,
+  whenText,
+} from './events.logic';
 
 type ParentFilter = 'all' | 'skip_not_attending' | 'coming' | 'no_response';
+type Recipients = 'everyone' | 'staff';
+
+const STAFF_EVENT_ROLES: string[] = [ROLES.TEACHER, ROLES.HOD, ROLES.PRINCIPAL];
+
+const INVITED_STAFF = `FROM staff st
+  JOIN users u ON u.id = st.user_id AND u.status = 'active' AND u.deleted_at IS NULL
+  WHERE st.school_id = $1 AND st.deleted_at IS NULL AND st.status IN ('active', 'on_leave')
+    AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id
+                WHERE ur.user_id = st.user_id AND ro.code = ANY($2))`;
+
+const RESPONSE_FILTER: Record<ParentFilter, string> = {
+  all: '',
+  skip_not_attending: `AND (r.response IS NULL OR r.response <> 'not_attending')`,
+  coming: `AND r.response IN ('attending', 'maybe')`,
+  no_response: 'AND r.id IS NULL',
+};
 
 const INVITED = (eventParam: string) =>
   `((SELECT ev.audience FROM school_events ev WHERE ev.id = ${eventParam}) = 'school'
@@ -47,6 +79,7 @@ export class EventsService {
     @InjectRepository(SchoolEvent) private readonly events: Repository<SchoolEvent>,
     @InjectRepository(EventTarget) private readonly targets: Repository<EventTarget>,
     @InjectRepository(EventRsvp) private readonly rsvps: Repository<EventRsvp>,
+    @InjectRepository(EventStaffRsvp) private readonly staffRsvps: Repository<EventStaffRsvp>,
     private readonly notifications: NotificationsService,
     private readonly dataSource: DataSource,
     @Inject(appConfig.KEY) private readonly app: AppConfig,
@@ -187,6 +220,7 @@ export class EventsService {
           venue: dto.venue ?? null,
           audience: dto.audience,
           rsvp_required: dto.rsvp_required ?? true,
+          invite_staff: dto.invite_staff ?? false,
           rsvp_deadline: dto.rsvp_deadline ? new Date(dto.rsvp_deadline) : null,
           status: 'draft',
           created_by: actor.id,
@@ -218,6 +252,7 @@ export class EventsService {
         venue: dto.venue ?? null,
         audience: dto.audience,
         rsvp_required: dto.rsvp_required ?? event.rsvp_required,
+        invite_staff: dto.invite_staff ?? event.invite_staff,
         rsvp_deadline: dto.rsvp_deadline ? new Date(dto.rsvp_deadline) : null,
         ...(timingChanged ? { day_before_sent_at: null, deadline_reminder_sent_at: null, day_of_sent_at: null } : {}),
       });
@@ -226,8 +261,11 @@ export class EventsService {
     });
     const fresh = await this.find(schoolId, id);
     if (fresh.status === 'draft' && dto.publish) await this.publishEvent(fresh);
-    else if (fresh.status === 'published' && detailsChanged) {
-      await this.tell(fresh, TEMPLATES.EVENT_UPDATED, 'all', this.eventData(fresh));
+    else if (fresh.status === 'published') {
+      if (detailsChanged) await this.tell(fresh, TEMPLATES.EVENT_UPDATED, 'all', this.eventData(fresh));
+      if (!event.invite_staff && fresh.invite_staff) {
+        await this.tell(fresh, TEMPLATES.EVENT_PUBLISHED, 'all', this.publishedData(fresh), 'staff');
+      }
     }
     return this.get(schoolId, id);
   }
@@ -344,6 +382,129 @@ export class EventsService {
     return this.mineOne(user, id);
   }
 
+  async staffResponses(
+    schoolId: number,
+    id: number,
+    query: EventStaffResponsesQueryDto,
+  ): Promise<Paginated<EventStaffResponseDto>> {
+    const event = await this.find(schoolId, id);
+    if (!event.invite_staff) return paginate([[], 0], query.page, query.limit);
+    const params: unknown[] = [schoolId, STAFF_EVENT_ROLES, id];
+    const where: string[] = [];
+    if (query.response === 'no_response') where.push('r.id IS NULL');
+    else if (query.response) {
+      params.push(query.response);
+      where.push(`r.response = $${params.length}`);
+    }
+    if (query.search) {
+      params.push(ESCAPE(query.search));
+      where.push(
+        `(inv.name ILIKE $${params.length} OR inv.employee_no ILIKE $${params.length} OR inv.mobile ILIKE $${params.length})`,
+      );
+    }
+    const base = `FROM (SELECT st.id, st.user_id, st.employee_no, st.designation, u.name, u.mobile ${INVITED_STAFF}) inv
+      LEFT JOIN event_staff_rsvps r ON r.event_id = $3 AND r.user_id = inv.user_id
+      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`;
+    const [{ total }] = await this.dataSource.query(`SELECT COUNT(*) AS total ${base}`, params);
+    const rows: {
+      id: number;
+      name: string;
+      employee_no: string;
+      designation: string;
+      mobile: string | null;
+      response: RsvpResponse | null;
+      responded_at: Date | null;
+    }[] = await this.dataSource.query(
+      `SELECT inv.id, inv.name, inv.employee_no, inv.designation, inv.mobile, r.response, r.responded_at
+       ${base}
+       ORDER BY inv.name, inv.id
+       LIMIT ${query.limit} OFFSET ${offset(query.page, query.limit)}`,
+      params,
+    );
+    return paginate(
+      [
+        rows.map((row) => ({
+          staff: { id: Number(row.id), name: row.name },
+          employee_no: row.employee_no,
+          designation: row.designation,
+          response: row.response ?? 'no_response',
+          responded_at: row.responded_at,
+          mobile: row.mobile,
+        })),
+        Number(total),
+      ],
+      query.page,
+      query.limit,
+    );
+  }
+
+  async staffMine(user: AuthUser, schoolId: number, query: StaffEventsQueryDto): Promise<Paginated<MyStaffEventDto>> {
+    if (!(await this.isInvitedStaff(schoolId, user.id))) return paginate([[], 0], query.page, query.limit);
+    const params: unknown[] = [schoolId];
+    const where = [
+      `ev.school_id = $1`,
+      `ev.deleted_at IS NULL`,
+      `ev.invite_staff = true`,
+      `ev.status IN ('published', 'cancelled')`,
+    ];
+    if (query.from) {
+      params.push(query.from);
+      where.push(`ev.event_date >= $${params.length}`);
+    }
+    if (query.to) {
+      params.push(query.to);
+      where.push(`ev.event_date <= $${params.length}`);
+    }
+    if (query.search) {
+      params.push(ESCAPE(query.search));
+      where.push(
+        `(ev.title ILIKE $${params.length} OR ev.venue ILIKE $${params.length} OR ev.description ILIKE $${params.length})`,
+      );
+    }
+    const base = `FROM school_events ev ${currentYearSql('ev')} WHERE ${where.join(' AND ')}`;
+    const [{ total }] = await this.dataSource.query(`SELECT COUNT(*) AS total ${base}`, params);
+    const ids: { id: number }[] = await this.dataSource.query(
+      `SELECT ev.id ${base}
+       ORDER BY ev.event_date DESC, ev.start_time DESC NULLS LAST, ev.id DESC
+       LIMIT ${query.limit} OFFSET ${offset(query.page, query.limit)}`,
+      params,
+    );
+    const rows = ids.length ? await this.events.findBy({ id: In(ids.map((row) => Number(row.id))) }) : [];
+    const ordered = ids.map((row) => rows.find((event) => event.id === Number(row.id))!).filter(Boolean);
+    return paginate([await this.presentStaff(user.id, ordered), Number(total)], query.page, query.limit);
+  }
+
+  async staffMineOne(user: AuthUser, schoolId: number, id: number): Promise<MyStaffEventDto> {
+    const event = await this.staffEvent(schoolId, id);
+    if (!event.invite_staff || !(await this.isInvitedStaff(schoolId, user.id))) {
+      throw AppException.notFound('Event not found', 'EVENT_NOT_FOUND');
+    }
+    return (await this.presentStaff(user.id, [event]))[0]!;
+  }
+
+  async staffRsvp(user: AuthUser, schoolId: number, id: number, dto: StaffRsvpInputDto): Promise<MyStaffEventDto> {
+    const event = await this.staffEvent(schoolId, id);
+    if (event.invite_staff && !(await this.isInvitedStaff(schoolId, user.id))) {
+      throw AppException.conflict('You are not invited to this event', 'EVENT_NOT_INVITED');
+    }
+    const refusal = staffRsvpRefusal(event, new Date(), this.offsetFor(event));
+    if (refusal) throw AppException.conflict(refusal.message, refusal.code);
+    await this.staffRsvps
+      .createQueryBuilder()
+      .insert()
+      .values({
+        school_id: schoolId,
+        event_id: id,
+        user_id: user.id,
+        response: dto.response,
+        responded_at: new Date(),
+        created_by: user.id,
+      })
+      .orUpdate(['response', 'responded_at', 'updated_at'], ['event_id', 'user_id'])
+      .execute();
+    return this.staffMineOne(user, schoolId, id);
+  }
+
   @Cron(CronExpression.EVERY_10_MINUTES, { name: 'event-reminders' })
   async sendReminders(now = new Date()): Promise<number> {
     const today = todayIn(this.app.timeZone, now);
@@ -384,10 +545,14 @@ export class EventsService {
 
   private async publishEvent(event: SchoolEvent): Promise<void> {
     await this.events.update(event.id, { status: 'published', published_at: new Date() });
-    await this.tell({ ...event, status: 'published' }, TEMPLATES.EVENT_PUBLISHED, 'all', {
+    await this.tell({ ...event, status: 'published' }, TEMPLATES.EVENT_PUBLISHED, 'all', this.publishedData(event));
+  }
+
+  private publishedData(event: SchoolEvent): Record<string, string> {
+    return {
       ...this.eventData(event),
       reply: event.rsvp_required ? ' Please reply Attending, Not attending or Maybe.' : '',
-    });
+    };
   }
 
   private eventData(event: SchoolEvent): Record<string, string> {
@@ -417,8 +582,12 @@ export class EventsService {
     template: string,
     filter: ParentFilter,
     data: Record<string, string>,
+    recipients: Recipients = 'everyone',
   ): Promise<boolean> {
-    const userIds = await this.parentsOf(event, filter);
+    const userIds = mergeUserIds(
+      recipients === 'everyone' ? await this.parentsOf(event, filter) : [],
+      await this.staffOf(event, filter),
+    );
     if (!userIds.length) return false;
     return this.notifications
       .dispatch({ template, audience: { user_ids: userIds, school_id: event.school_id }, data })
@@ -429,13 +598,19 @@ export class EventsService {
       });
   }
 
+  private async staffOf(event: SchoolEvent, filter: ParentFilter): Promise<number[]> {
+    if (!event.invite_staff) return [];
+    const rows: { user_id: number }[] = await this.dataSource.query(
+      `SELECT DISTINCT inv.user_id
+       FROM (SELECT st.user_id ${INVITED_STAFF}) inv
+       LEFT JOIN event_staff_rsvps r ON r.event_id = $3 AND r.user_id = inv.user_id
+       WHERE true ${RESPONSE_FILTER[filter]}`,
+      [event.school_id, STAFF_EVENT_ROLES, event.id],
+    );
+    return rows.map((row) => Number(row.user_id));
+  }
+
   private async parentsOf(event: SchoolEvent, filter: ParentFilter): Promise<number[]> {
-    const responseFilter: Record<ParentFilter, string> = {
-      all: '',
-      skip_not_attending: `AND (r.response IS NULL OR r.response <> 'not_attending')`,
-      coming: `AND r.response IN ('attending', 'maybe')`,
-      no_response: 'AND r.id IS NULL',
-    };
     const rows: { user_id: number }[] = await this.dataSource.query(
       `SELECT DISTINCT g.user_id FROM student_enrollments e
        JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL AND s.status = 'active'
@@ -443,7 +618,7 @@ export class EventsService {
        JOIN guardians g ON g.id = sg.guardian_id AND g.deleted_at IS NULL AND g.user_id IS NOT NULL
        JOIN users u ON u.id = g.user_id AND u.status = 'active' AND u.deleted_at IS NULL
        LEFT JOIN event_rsvps r ON r.event_id = $3 AND r.student_id = s.id
-       WHERE s.school_id = $1 AND e.academic_year_id = $2 AND ${INVITED('$3')} ${responseFilter[filter]}`,
+       WHERE s.school_id = $1 AND e.academic_year_id = $2 AND ${INVITED('$3')} ${RESPONSE_FILTER[filter]}`,
       [event.school_id, event.academic_year_id, event.id],
     );
     return rows.map((row) => Number(row.user_id));
@@ -460,6 +635,48 @@ export class EventsService {
         : [event.school_id, event.academic_year_id, event.id],
     );
     return rows.map((row) => Number(row.id));
+  }
+
+  private async staffEvent(schoolId: number, id: number): Promise<SchoolEvent> {
+    const event = await this.events.findOneBy({ id, school_id: schoolId });
+    if (!event || !['published', 'cancelled'].includes(event.status)) {
+      throw AppException.notFound('Event not found', 'EVENT_NOT_FOUND');
+    }
+    return event;
+  }
+
+  private async isInvitedStaff(schoolId: number, userId: number): Promise<boolean> {
+    const [row] = await this.dataSource.query(`SELECT 1 ${INVITED_STAFF} AND st.user_id = $3 LIMIT 1`, [
+      schoolId,
+      STAFF_EVENT_ROLES,
+      userId,
+    ]);
+    return Boolean(row);
+  }
+
+  private async presentStaff(userId: number, rows: SchoolEvent[]): Promise<MyStaffEventDto[]> {
+    if (!rows.length) return [];
+    const replies = await this.staffRsvps.findBy({ event_id: In(rows.map((row) => row.id)), user_id: userId });
+    const now = new Date();
+    return rows.map((event) => {
+      const reply = replies.find((row) => row.event_id === event.id);
+      return {
+        id: event.id,
+        title: event.title,
+        description: event.description,
+        event_date: event.event_date,
+        start_time: event.start_time,
+        end_time: event.end_time,
+        venue: event.venue,
+        status: event.status,
+        cancel_reason: event.cancel_reason,
+        rsvp_required: event.rsvp_required,
+        rsvp_deadline: event.rsvp_deadline,
+        rsvp_open: staffRsvpRefusal(event, now, this.offsetFor(event)) === null,
+        my_response: reply?.response ?? null,
+        responded_at: reply?.responded_at ?? null,
+      };
+    });
   }
 
   private async childrenOf(userId: number, studentId?: number): Promise<{ student_id: number; name: string }[]> {
@@ -574,6 +791,14 @@ export class EventsService {
     return result;
   }
 
+  private async invitedStaffCount(schoolId: number): Promise<number> {
+    const [row] = await this.dataSource.query(`SELECT COUNT(*) AS total ${INVITED_STAFF}`, [
+      schoolId,
+      STAFF_EVENT_ROLES,
+    ]);
+    return Number(row?.total ?? 0);
+  }
+
   private async present(rows: SchoolEvent[]): Promise<EventDto[]> {
     if (!rows.length) return [];
     const ids = rows.map((row) => row.id);
@@ -608,6 +833,15 @@ export class EventsService {
     ]);
     const invitedCounts = new Map<number, number>();
     for (const event of rows) invitedCounts.set(event.id, (await this.invitedIds(event)).length);
+    const staffIds = rows.filter((row) => row.invite_staff).map((row) => row.id);
+    const staffInvited = staffIds.length ? await this.invitedStaffCount(rows[0]!.school_id) : 0;
+    const staffReplies: { event_id: number; response: RsvpResponse }[] = staffIds.length
+      ? await this.dataSource.query(
+          `SELECT r.event_id, r.response FROM event_staff_rsvps r
+           WHERE r.event_id = ANY($3) AND r.user_id IN (SELECT st.user_id ${INVITED_STAFF})`,
+          [rows[0]!.school_id, STAFF_EVENT_ROLES, staffIds],
+        )
+      : [];
     const now = new Date();
     return rows.map((row) => {
       const mine = targets.filter((target) => Number(target.event_id) === row.id);
@@ -636,6 +870,7 @@ export class EventsService {
         rsvp_required: row.rsvp_required,
         rsvp_deadline: row.rsvp_deadline,
         rsvp_open: rsvpRefusal(row, now, this.offsetFor(row)) === null,
+        invite_staff: row.invite_staff,
         status: row.status,
         published_at: row.published_at,
         cancelled_at: row.cancelled_at,
@@ -643,6 +878,11 @@ export class EventsService {
         counts: rsvpCounts(
           invitedCounts.get(row.id) ?? 0,
           replies.filter((reply) => Number(reply.event_id) === row.id).map((reply) => reply.response),
+        ),
+        staff_counts: staffCounts(
+          row,
+          staffInvited,
+          staffReplies.filter((reply) => Number(reply.event_id) === row.id).map((reply) => reply.response),
         ),
         created_by: {
           id: row.created_by ?? 0,

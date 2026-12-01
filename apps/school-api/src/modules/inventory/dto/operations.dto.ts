@@ -729,6 +729,10 @@ export class MyAssetDto {
   days_overdue: number;
   @ApiProperty({ nullable: true, type: String, description: 'Note from the store keeper when it was given' })
   remarks: string | null;
+  @ApiProperty({ nullable: true, type: Date, description: 'When you reported it lost; the office has not decided yet' })
+  lost_reported_at: Date | null;
+  @ApiProperty({ nullable: true, type: String, example: 'Left it on the school bus' })
+  lost_report_note: string | null;
 }
 
 export class MyReturnedAssetDto {

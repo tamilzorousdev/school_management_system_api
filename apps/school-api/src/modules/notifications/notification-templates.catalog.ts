@@ -48,6 +48,7 @@ export const TEMPLATES = {
   STAFF_LEAVE_STATUS: 'STAFF_LEAVE_STATUS',
   LEAVE_APPROVAL_NEEDED: 'LEAVE_APPROVAL_NEEDED',
   SUBSTITUTE_ASSIGNED: 'SUBSTITUTE_ASSIGNED',
+  SUBSTITUTE_DECLINED: 'SUBSTITUTE_DECLINED',
   PAYSLIP_READY: 'PAYSLIP_READY',
   FEE_DUE: 'FEE_DUE',
   FEE_OVERDUE: 'FEE_OVERDUE',
@@ -1526,6 +1527,25 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
         title: 'மாற்று வகுப்பு: {{section}}, பாடவேளை {{period}}',
         body: '{{date}} அன்று {{period}} ஆம் பாடவேளையில் ({{time}}) {{absent}} அவர்களுக்குப் பதிலாக {{section}} வகுப்பில் {{subject}} எடுக்கவும்.{{room}}',
         sms_body: 'மாற்று வகுப்பு: {{section}} பாடவேளை {{period}} ({{time}}) {{date}}, {{absent}} பதிலாக. - {{school}}',
+      },
+    },
+  },
+  {
+    code: TEMPLATES.SUBSTITUTE_DECLINED,
+    category: 'approval',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Proxy declined: {{section}}, period {{period}}',
+        body: '{{teacher}} can’t cover period {{period}} of {{section}} on {{date}}: {{reason}}. Please assign another teacher.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'மாற்று வகுப்பு மறுப்பு: {{section}}, பாடவேளை {{period}}',
+        body: '{{date}} அன்று {{section}} வகுப்பின் {{period}} ஆம் பாடவேளையை {{teacher}} எடுக்க இயலாது: {{reason}}. வேறு ஆசிரியரை நியமிக்கவும்.',
+        sms_body: null,
       },
     },
   },
