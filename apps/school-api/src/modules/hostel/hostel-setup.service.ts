@@ -115,15 +115,19 @@ export class HostelSetupService {
 
   async removeHostel(schoolId: number, id: number): Promise<void> {
     await this.findHostel(schoolId, id);
-    if (await this.blocks.countBy({ school_id: schoolId, hostel_id: id })) {
-      throw AppException.conflict('Remove the blocks of this hostel first', 'HOSTEL_HAS_BLOCKS');
-    }
     const [residents] = await this.dataSource.query(
       `SELECT 1 FROM hostel_admissions WHERE school_id = $1 AND hostel_id = $2 AND status <> 'checked_out' AND deleted_at IS NULL LIMIT 1`,
       [schoolId, id],
     );
     if (residents) throw AppException.conflict('Students are still admitted to this hostel', 'HOSTEL_HAS_STUDENTS');
-    await this.hostels.softDelete(id);
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.softDelete(HostelBed, { school_id: schoolId, hostel_id: id });
+      await manager.softDelete(HostelRoom, { school_id: schoolId, hostel_id: id });
+      await manager.softDelete(HostelFloor, { school_id: schoolId, hostel_id: id });
+      await manager.softDelete(HostelBlock, { school_id: schoolId, hostel_id: id });
+      await manager.softDelete(Hostel, { id, school_id: schoolId });
+    });
   }
 
   async listBlocks(schoolId: number, query: BlockQueryDto): Promise<BlockDto[]> {
@@ -695,7 +699,7 @@ export class HostelSetupService {
   private async ensureHostelStaff(schoolId: number, userId: number, field: string): Promise<void> {
     const rows = await this.dataSource.query(
       `SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
-       WHERE u.id = $1 AND u.school_id = $2 AND u.deleted_at IS NULL AND u.status = 'active' AND r.code = ANY($3) LIMIT 1`,
+       WHERE u.id = $1 AND (u.school_id = $2 OR u.school_id IS NULL) AND u.deleted_at IS NULL AND u.status = 'active' AND r.code = ANY($3) LIMIT 1`,
       [userId, schoolId, HOSTEL_STAFF_ROLES],
     );
     if (!rows.length) {
