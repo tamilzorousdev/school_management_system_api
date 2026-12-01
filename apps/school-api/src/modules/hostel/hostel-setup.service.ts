@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { AppException, AuthUser, Paginated, paginate } from '@app/common';
@@ -37,7 +37,7 @@ import {
 } from './dto/hostel-setup.dto';
 import { Hostel, HostelBed, HostelBlock, HostelFloor, HostelRoom, HostelRoomType } from './entities/hostel.entity';
 import { HostelSettingsService } from './hostel-settings.service';
-import { bedLabels, occupancyPercent, roomNumbers } from './hostel.logic';
+import { bedLabels, HostelGenderRule, occupancyPercent, roomNumbers, wardenGenderError } from './hostel.logic';
 
 const HOSTEL_STAFF_ROLES = [ROLES.WARDEN, ROLES.ASSISTANT_WARDEN, ROLES.ADMIN, ROLES.PRINCIPAL];
 const ROOM_SORTS: Record<string, string> = {
@@ -86,7 +86,7 @@ export class HostelSetupService {
 
   async createHostel(schoolId: number, dto: HostelInputDto, actor: AuthUser): Promise<HostelDto> {
     await this.ensureUniqueHostelCode(schoolId, dto.code);
-    if (dto.warden_user_id) await this.ensureHostelStaff(schoolId, dto.warden_user_id, 'warden_user_id');
+    if (dto.warden_user_id) await this.ensureHostelStaff(schoolId, dto.warden_user_id, 'warden_user_id', dto.gender);
     const saved = await this.hostels.save(
       this.hostels.create({
         school_id: schoolId,
@@ -107,7 +107,11 @@ export class HostelSetupService {
   async updateHostel(schoolId: number, id: number, dto: HostelUpdateDto): Promise<HostelDto> {
     const hostel = await this.findHostel(schoolId, id);
     if (dto.code && dto.code !== hostel.code) await this.ensureUniqueHostelCode(schoolId, dto.code);
-    if (dto.warden_user_id) await this.ensureHostelStaff(schoolId, dto.warden_user_id, 'warden_user_id');
+    const wardenId = dto.warden_user_id !== undefined ? dto.warden_user_id : hostel.warden_user_id;
+    const gender = dto.gender ?? hostel.gender;
+    if (wardenId && (dto.warden_user_id || gender !== hostel.gender)) {
+      await this.ensureHostelStaff(schoolId, wardenId, 'warden_user_id', gender);
+    }
     Object.assign(hostel, this.defined(dto));
     await this.hostels.save(hostel);
     return this.getHostel(schoolId, id);
@@ -166,9 +170,11 @@ export class HostelSetupService {
   }
 
   async createBlock(schoolId: number, dto: BlockInputDto, actor: AuthUser): Promise<BlockDto> {
-    await this.findHostel(schoolId, dto.hostel_id);
+    const hostel = await this.findHostel(schoolId, dto.hostel_id);
     await this.ensureUniqueBlockCode(schoolId, dto.hostel_id, dto.code);
-    if (dto.incharge_user_id) await this.ensureHostelStaff(schoolId, dto.incharge_user_id, 'incharge_user_id');
+    if (dto.incharge_user_id) {
+      await this.ensureHostelStaff(schoolId, dto.incharge_user_id, 'incharge_user_id', hostel.gender);
+    }
     const saved = await this.blocks.save(
       this.blocks.create({
         school_id: schoolId,
@@ -189,7 +195,10 @@ export class HostelSetupService {
       throw AppException.badRequest('A block cannot move to another hostel', 'HOSTEL_BLOCK_MOVE');
     }
     if (dto.code && dto.code !== block.code) await this.ensureUniqueBlockCode(schoolId, block.hostel_id, dto.code);
-    if (dto.incharge_user_id) await this.ensureHostelStaff(schoolId, dto.incharge_user_id, 'incharge_user_id');
+    if (dto.incharge_user_id) {
+      const hostel = await this.findHostel(schoolId, block.hostel_id);
+      await this.ensureHostelStaff(schoolId, dto.incharge_user_id, 'incharge_user_id', hostel.gender);
+    }
     Object.assign(block, this.defined({ ...dto, hostel_id: undefined }));
     await this.blocks.save(block);
     return this.getBlock(schoolId, id);
@@ -696,14 +705,24 @@ export class HostelSetupService {
     }
   }
 
-  private async ensureHostelStaff(schoolId: number, userId: number, field: string): Promise<void> {
-    const rows = await this.dataSource.query(
-      `SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+  private async ensureHostelStaff(
+    schoolId: number,
+    userId: number,
+    field: string,
+    hostelGender: HostelGenderRule,
+  ): Promise<void> {
+    const rows: { gender: string | null }[] = await this.dataSource.query(
+      `SELECT st.gender FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+       LEFT JOIN staff st ON st.user_id = u.id AND st.deleted_at IS NULL
        WHERE u.id = $1 AND (u.school_id = $2 OR u.school_id IS NULL) AND u.deleted_at IS NULL AND u.status = 'active' AND r.code = ANY($3) LIMIT 1`,
       [userId, schoolId, HOSTEL_STAFF_ROLES],
     );
     if (!rows.length) {
       throw AppException.validation([{ field, message: 'Choose an active warden or assistant warden of this school' }]);
+    }
+    const message = wardenGenderError(hostelGender, rows[0]!.gender);
+    if (message) {
+      throw new AppException(HttpStatus.BAD_REQUEST, message, 'HOSTEL_WARDEN_GENDER_MISMATCH', [{ field, message }]);
     }
   }
 

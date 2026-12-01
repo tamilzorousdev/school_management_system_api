@@ -5,6 +5,7 @@ import {
   IsDefined,
   IsIn,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   Length,
@@ -127,6 +128,14 @@ export class PassRequestDto {
   reason: string;
 
   @ApiPropertyOptional({
+    example: '2026-11-19T16:00:00+05:30',
+    description: 'When the student is expected back (ISO date-time, after the pass start). Optional',
+  })
+  @IsOptional()
+  @IsISO8601({ strict: true }, { message: 'expected_return_at must be an ISO date-time' })
+  expected_return_at?: string;
+
+  @ApiPropertyOptional({
     enum: PASS_TYPES,
     example: 'pickup',
     description:
@@ -161,6 +170,15 @@ export class StaffPassDto extends PassRequestDto {
   @IsOptional()
   @IsBoolean()
   approve_now?: boolean;
+}
+
+export class ReturnDto {
+  @ApiPropertyOptional({ example: 'Came back with the father', maxLength: 255 })
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(255)
+  note?: string | null;
 }
 
 export class DecisionDto {
@@ -570,6 +588,12 @@ export class PassQueryDto extends ListQueryDto {
   @IsIn(PASS_SOURCES)
   source?: PassSource;
 
+  @ApiPropertyOptional({ example: true, description: 'true: released, not back yet and past expected_return_at' })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  overdue?: boolean;
+
   @ApiPropertyOptional({ enum: CHECK_METHODS })
   @IsOptional()
   @IsIn(CHECK_METHODS)
@@ -785,6 +809,21 @@ export class GatePassDto {
 
   @ApiProperty({ example: null, nullable: true, type: String })
   id_proof_last4: string | null;
+
+  @ApiProperty({ example: '2026-11-19T16:00:00.000+05:30', nullable: true, type: Date })
+  expected_return_at: Date | null;
+
+  @ApiProperty({ example: null, nullable: true, type: Date })
+  returned_at: Date | null;
+
+  @ApiProperty({ type: RefDto, nullable: true })
+  returned_by: RefDto | null;
+
+  @ApiProperty({ example: null, nullable: true, type: String })
+  return_note: string | null;
+
+  @ApiProperty({ example: false, description: 'Released, not back yet and past expected_return_at' })
+  is_overdue: boolean;
 
   @ApiProperty({ example: false, description: 'Emergency not answered in time; the gate was told to call the office' })
   escalated: boolean;

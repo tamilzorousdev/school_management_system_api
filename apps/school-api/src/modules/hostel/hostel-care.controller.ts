@@ -93,6 +93,9 @@ const schoolOf = (user: AuthUser): number => {
   return user.school_id;
 };
 
+export const medicationAdminOnly = (): AppException =>
+  AppException.forbidden('Only the office can add or stop a medicine course', 'HOSTEL_MEDICATION_ADMIN_ONLY');
+
 @ApiTags(HOSTEL_CARE_TAG)
 @ApiBearerAuth()
 @ApiSchoolHeader()
@@ -768,24 +771,26 @@ export class MobileHostelHealthController {
   }
 
   @Post('medications')
-  @RequirePermissions(PERMISSIONS.HOSTEL_MEDICAL)
-  @ResponseMessage('Medication added')
-  @ApiOperation({ summary: 'Start a medication course' })
+  @RequirePermissions(PERMISSIONS.HOSTEL_VIEW)
+  @ApiOperation({
+    summary: 'Not allowed in the app: the office starts a medication course',
+    description: 'Always 403 HOSTEL_MEDICATION_ADMIN_ONLY. The warden only records doses.',
+  })
   @ApiEnvelope(MedicationDto, { status: HttpStatus.CREATED })
-  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
-  addMedication(@CurrentUser() user: AuthUser, @Body() dto: MedicationInputDto) {
-    return this.health.createMedication(schoolOf(user), dto, user);
+  addMedication() {
+    throw medicationAdminOnly();
   }
 
   @Post('medications/:id/stop')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions(PERMISSIONS.HOSTEL_MEDICAL)
-  @ResponseMessage('Medication stopped')
-  @ApiOperation({ summary: 'Stop a medication course' })
+  @RequirePermissions(PERMISSIONS.HOSTEL_VIEW)
+  @ApiOperation({
+    summary: 'Not allowed in the app: the office stops a medication course',
+    description: 'Always 403 HOSTEL_MEDICATION_ADMIN_ONLY.',
+  })
   @ApiEnvelope(MedicationDto)
-  @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
-  stop(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
-    return this.health.stopMedication(schoolOf(user), id, user);
+  stop() {
+    throw medicationAdminOnly();
   }
 
   @Post('medications/:id/doses')

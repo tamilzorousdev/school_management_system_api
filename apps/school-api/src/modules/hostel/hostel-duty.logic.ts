@@ -152,3 +152,18 @@ export function dateRange(
   const end = to ?? addDays(start, defaultDays - 1);
   return { from: start, to: end };
 }
+
+export const STUDY_REPORT_SORTS: Record<string, string[]> = {
+  class: ['cls.grade_level', 'cls.name', 'sec.name', 's.first_name'],
+  name: ['s.first_name'],
+  percent: [`CASE WHEN m.sessions = 0 THEN 0 ELSE (m.present + m.late)::numeric / m.sessions END`],
+  absent: ['m.absent'],
+  sessions: ['m.sessions'],
+};
+
+export function studyReportOrder(sort: string | undefined, order: string | undefined): string | null {
+  const columns = STUDY_REPORT_SORTS[sort ?? 'class'];
+  if (!columns) return null;
+  const direction = !sort || order === 'asc' ? 'ASC' : 'DESC';
+  return [...columns, 's.last_name', 'a.id'].map((column) => `${column} ${direction}`).join(', ');
+}

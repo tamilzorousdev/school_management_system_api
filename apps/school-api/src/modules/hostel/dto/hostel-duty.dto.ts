@@ -426,6 +426,8 @@ export class StudyReportRowDto {
   @ApiProperty({ example: 21 }) admission_id: number;
   @ApiProperty({ type: HostelStudentDto }) student: HostelStudentDto;
   @ApiProperty({ example: 'Boys Hostel' }) hostel_name: string;
+  @ApiProperty({ nullable: true, type: String, example: 'Class 9' }) class_name: string | null;
+  @ApiProperty({ nullable: true, type: String, example: 'A' }) section_name: string | null;
   @ApiProperty({ example: 20, description: 'Marked study sessions in the range' }) sessions: number;
   @ApiProperty({ example: 16 }) present: number;
   @ApiProperty({ example: 2 }) late: number;

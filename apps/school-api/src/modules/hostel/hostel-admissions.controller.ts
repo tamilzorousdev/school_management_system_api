@@ -34,6 +34,8 @@ import {
   ClearanceUpdateDto,
   DecisionDto,
   StudentHostelDto,
+  StudentPickDto,
+  StudentSearchQueryDto,
   SwapDto,
   TransferDto,
   VacateDto,
@@ -55,6 +57,19 @@ export class HostelAdmissionsController {
     private readonly checkouts: HostelCheckoutService,
     private readonly audit: HostelAuditService,
   ) {}
+
+  @Get('students')
+  @RequirePermissions(PERMISSIONS.HOSTEL_ALLOCATE)
+  @ApiOperation({
+    summary: 'Find a studying student to admit (up to 20)',
+    description:
+      'One row per student. hostel_admission_id is set when the student already lives in the hostel; application_id and application_status show an open application.',
+  })
+  @ApiEnvelope(StudentPickDto, { isArray: true })
+  @ApiErrors(HttpStatus.BAD_REQUEST)
+  searchStudents(@SchoolId() schoolId: number, @Query() query: StudentSearchQueryDto) {
+    return this.admissions.searchStudents(schoolId, query.search);
+  }
 
   @Get('applications')
   @RequirePermissions(PERMISSIONS.HOSTEL_VIEW)

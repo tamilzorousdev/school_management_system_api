@@ -51,6 +51,7 @@ import {
   PassRequestDto,
   RangeDto,
   ReleaseDto,
+  ReturnDto,
   StaffOptionDto,
   StaffPassDto,
   StudentSearchDto,
@@ -144,7 +145,7 @@ export class AdminGateController {
   @ApiOperation({
     summary: 'Gate passes, newest first',
     description:
-      'Filters: from, to (pass date), status, source, method (how it was checked at release), emergency, class_id, section_id. search matches pass number, student, admission number, pickup person and reason. sort: pass_date, created_at, released_at.',
+      'Filters: from, to (pass date), status (returned = back in school), source, method (how it was checked at release), emergency, overdue (released, not back, past expected_return_at), class_id, section_id. search matches pass number, student, admission number, pickup person and reason. sort: pass_date, created_at, released_at.',
   })
   @ApiEnvelope(GatePassDto, { paginated: true })
   @ApiErrors(HttpStatus.BAD_REQUEST)
@@ -211,6 +212,26 @@ export class AdminGateController {
   @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
   passCancel(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number, @CurrentUser() actor: AuthUser) {
     return this.passes.cancelByStaff(schoolId, id, actor);
+  }
+
+  @Post('passes/:id/return')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.GATE_OPERATE)
+  @ResponseMessage('Student marked as returned')
+  @ApiOperation({
+    summary: 'Mark that the student came back to school',
+    description:
+      'Only a released pass (409 GATE_PASS_NOT_RELEASED). Status becomes returned; the parents and the office (ADMIN, PRINCIPAL, AO) get GATE_PASS_RETURNED.',
+  })
+  @ApiEnvelope(GatePassDto, { message: 'Student marked as returned' })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  passReturn(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReturnDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.passes.markReturned(schoolId, id, dto, actor);
   }
 
   @Get('students')
@@ -466,6 +487,21 @@ export class MobileGateController {
   @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
   release(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: ReleaseDto) {
     return this.passes.release(schoolOf(user), id, dto, user);
+  }
+
+  @Post('passes/:id/return')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.GATE_OPERATE)
+  @ResponseMessage('Student marked as returned')
+  @ApiOperation({
+    summary: 'Mark that the student came back to school',
+    description:
+      'Only a released pass (409 GATE_PASS_NOT_RELEASED). Status becomes returned; the parents and the office (ADMIN, PRINCIPAL, AO) get GATE_PASS_RETURNED.',
+  })
+  @ApiEnvelope(GatePassDto, { message: 'Student marked as returned' })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  returned(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: ReturnDto) {
+    return this.passes.markReturned(schoolOf(user), id, dto, user);
   }
 
   @Post('emergency')
