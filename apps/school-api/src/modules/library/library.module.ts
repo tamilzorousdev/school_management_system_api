@@ -62,6 +62,6 @@ import { VisitsService } from './visits.service';
     ReportsService,
     LibraryAlertsService,
   ],
-  exports: [MembersService, CatalogueService, LibraryReadService],
+  exports: [MembersService, CatalogueService, LibraryReadService, CirculationService],
 })
 export class LibraryModule {}

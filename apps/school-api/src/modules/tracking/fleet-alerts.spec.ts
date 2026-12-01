@@ -8,6 +8,7 @@ import {
   sosLocation,
   sosUpdateRefusal,
   telematicsAlert,
+  ALERT_KIND_LABELS,
   TelematicsAlertEvent,
 } from './fleet-alerts.logic';
 
@@ -156,6 +157,14 @@ describe('sosUpdateRefusal and cancelNote', () => {
     expect(sosUpdateRefusal({ kind: 'sos', status: 'acknowledged' })).toBeNull();
     expect(sosUpdateRefusal({ kind: 'sos', status: 'resolved' })?.code).toBe('SOS_CLOSED');
     expect(sosUpdateRefusal({ kind: 'overspeed', status: 'open' })?.code).toBe('NOT_AN_SOS');
+  });
+
+  it('treats child unwell and accident like an SOS', () => {
+    expect(sosUpdateRefusal({ kind: 'child_unwell', status: 'open' })).toBeNull();
+    expect(sosUpdateRefusal({ kind: 'accident', status: 'acknowledged' })).toBeNull();
+    expect(sosUpdateRefusal({ kind: 'accident', status: 'resolved' })?.code).toBe('SOS_CLOSED');
+    expect(ALERT_KIND_LABELS.child_unwell).toBe('Child unwell');
+    expect(ALERT_KIND_LABELS.accident).toBe('Accident');
   });
 
   it('records who cancelled and why', () => {

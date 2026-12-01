@@ -17,6 +17,8 @@ import { IsDateOnly } from '../../../shared/dates';
 import { RefDto } from '../../students/dto/student-response.dto';
 import {
   ALERT_KINDS,
+  EMERGENCY_KINDS,
+  EmergencyKind,
   ALERT_SEVERITIES,
   ALERT_SOURCES,
   ALERT_STATUSES,
@@ -32,6 +34,16 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 const NOTE_NEEDED = 'Write what was done to resolve this alert (at least 3 characters)';
 
 export class RaiseSosDto {
+  @ApiPropertyOptional({
+    enum: EMERGENCY_KINDS,
+    example: 'child_unwell',
+    default: 'sos',
+    description: 'What happened: sos (general), child_unwell or accident',
+  })
+  @IsOptional()
+  @IsIn(EMERGENCY_KINDS)
+  kind?: EmergencyKind;
+
   @ApiPropertyOptional({ example: 41, description: 'The trip running now; defaults to the active trip of my bus' })
   @IsOptional()
   @IsInt()
@@ -81,6 +93,12 @@ export class AlertQueryDto extends ListQueryDto {
   @Transform(toBoolean)
   @IsBoolean()
   active?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: 'true: only SOS, child unwell and accident alerts' })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  emergency?: boolean;
 
   @ApiPropertyOptional({ example: 1, description: 'Bus id' })
   @IsOptional()

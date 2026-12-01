@@ -1,5 +1,12 @@
 import { TripPosition, TripStop } from './entities/transport-trip.entity';
-import { AlertData, AlertKind, AlertPosition, AlertSeverity, AlertStatus } from './entities/fleet-alert.entity';
+import {
+  AlertData,
+  AlertKind,
+  AlertPosition,
+  AlertSeverity,
+  AlertStatus,
+  isEmergencyKind,
+} from './entities/fleet-alert.entity';
 import { Refusal } from './boarding.logic';
 
 export interface TelematicsAlertEvent {
@@ -39,6 +46,8 @@ export const ALERT_KIND_LABELS: Record<AlertKind, string> = {
   idle: 'Idling too long',
   route_deviation: 'Off route',
   vehicle_fault: 'Vehicle fault',
+  child_unwell: 'Child unwell',
+  accident: 'Accident',
   other: 'Alert',
 };
 
@@ -141,7 +150,7 @@ export function sosDuplicateOf<T extends SosCandidate>(
 }
 
 export function sosUpdateRefusal(alert: { kind: AlertKind; status: AlertStatus }): Refusal | null {
-  if (alert.kind !== 'sos') return { code: 'NOT_AN_SOS', message: 'This alert is not an SOS' };
+  if (!isEmergencyKind(alert.kind)) return { code: 'NOT_AN_SOS', message: 'This alert is not an SOS' };
   if (alert.status === 'resolved') return { code: 'SOS_CLOSED', message: 'This SOS is already closed' };
   return null;
 }

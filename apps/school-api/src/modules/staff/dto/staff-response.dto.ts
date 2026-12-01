@@ -414,6 +414,9 @@ export class TeacherClassDto {
   @ApiProperty({ example: 12 })
   section_id: number;
 
+  @ApiProperty({ example: 4 })
+  class_id: number;
+
   @ApiProperty({ example: '6' })
   class_name: string;
 

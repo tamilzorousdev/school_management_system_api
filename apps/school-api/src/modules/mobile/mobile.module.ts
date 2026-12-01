@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AcademicsModule } from '../academics/academics.module';
+import { MobileParentAcademicsController, MobileTeacherAcademicsController } from './mobile-academics.controller';
 import { AchievementsModule } from '../achievements/achievements.module';
 import { AppBannersModule } from '../app-banners/app-banners.module';
 import { AttendanceModule } from '../attendance/attendance.module';
@@ -57,6 +59,7 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
 
 @Module({
   imports: [
+    AcademicsModule,
     AppBannersModule,
     StudentsModule,
     StudentRecordsModule,
@@ -106,6 +109,8 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     MobileTeacherLibraryController,
     MobileVersionController,
     HodController,
+    MobileTeacherAcademicsController,
+    MobileParentAcademicsController,
   ],
   providers: [
     MobileAccessService,
