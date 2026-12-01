@@ -112,7 +112,7 @@ export class TransportInchargeService {
 
   activeSos(schoolId: number): Promise<AlertDto[]> {
     return this.alerts
-      .list(schoolId, { kind: 'sos', active: true, page: 1, limit: 20 } as AlertQueryDto)
+      .list(schoolId, { emergency: true, active: true, page: 1, limit: 20 } as AlertQueryDto)
       .then((page: Paginated<AlertDto>) => page.items);
   }
 

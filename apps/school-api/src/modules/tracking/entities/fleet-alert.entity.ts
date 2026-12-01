@@ -8,9 +8,18 @@ export const ALERT_KINDS = [
   'idle',
   'route_deviation',
   'vehicle_fault',
+  'child_unwell',
+  'accident',
   'other',
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
+
+export const EMERGENCY_KINDS = ['sos', 'child_unwell', 'accident'] as const;
+export type EmergencyKind = (typeof EMERGENCY_KINDS)[number];
+
+export function isEmergencyKind(kind: AlertKind): kind is EmergencyKind {
+  return (EMERGENCY_KINDS as readonly string[]).includes(kind);
+}
 
 export const ALERT_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];

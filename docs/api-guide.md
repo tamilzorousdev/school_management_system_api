@@ -1033,6 +1033,57 @@ Shared `/me/staff/*` routes (Swagger tag `Me · Staff profile`, in both docs). 4
 Payslips: `GET /me/payslips`.
 
 
+### Incident kinds on the SOS button (Driver app)
+
+`POST /mobile/driver/sos` also takes `kind`: `sos` (default), `child_unwell` or `accident`. All three are one family: they share the active-SOS poll, the 15 s location call, cancel, acknowledge and resolve, and show in the alerts centre (filter `kind=child_unwell` or `emergency=true`) and in `sos_active`. A press of the same kind within 2 minutes returns the same alert; a different kind raises a new one. Show `kind_label` ("SOS", "Child unwell", "Accident") on the red banner. 400 `VALIDATION_FAILED` for any other kind.
+
+### Bus change request (Parent app and admin web)
+
+A parent asks to start, change or stop the school bus for a child; the office decides in Transport.
+
+| Call | Use |
+| --- | --- |
+| `GET /mobile/parent/children/{id}/bus/change-requests/options` | Active routes with `stops` (`id`, `name`, `pickup_time`, `drop_time`) for the form pickers |
+| `GET /mobile/parent/children/{id}/bus/change-requests` | My requests for this child, newest first (last 20) |
+| `POST /mobile/parent/children/{id}/bus/change-requests` | `{ request_type: join|change|stop, route_id?, stop_id?, drop_stop_id?, mode?, reason }`. join: child has no bus; change: new route or stop; stop: stop using the bus. One open request per child. 409 `ALREADY_ON_BUS`, `NO_BUS_ASSIGNED`, `CHANGE_REQUEST_PENDING`; 400 for a missing route or stop |
+| `POST /mobile/parent/children/{id}/bus/change-requests/{requestId}/cancel` | Withdraw a waiting request. 409 `CHANGE_REQUEST_CLOSED` |
+| `GET /admin/transport/change-requests` · `/insights` | List (`fleet.view`; filter `status`, search student name or admission number) and `{ pending, approved_recent, rejected_recent }` |
+| `POST /admin/transport/change-requests/{id}/approve` | `{ note? }` (`fleet.manage`). Runs the normal assign or remove rules, so 409 `BUS_FULL` and the route errors can come back and the request stays pending. The parent is told |
+| `POST /admin/transport/change-requests/{id}/reject` | `{ note }` 3–255 characters (`fleet.manage`). The parent is told |
+
+Row: `{ id, student_id, student_name, class_section, request_type, from { route_id, route_name, stop_id, stop_name }, to, drop_stop_name, mode, reason, status (pending, approved, rejected, cancelled), requested_by, decided_by, decided_at, decision_note, created_at }`. Push: `TRANSPORT_CHANGE_REQUESTED` to the admin and transport in-charge, `TRANSPORT_CHANGE_DECIDED` to the parents.
+
+### Syllabus, lesson plans and study materials (Staff and Parent apps)
+
+Staff app (Module 3), roles Teacher, HOD, Principal; a teacher works only on the classes and subjects assigned to them (403 `NOT_YOUR_SUBJECT`, `NOT_YOUR_SECTION`):
+
+| Call | Use |
+| --- | --- |
+| `GET /mobile/teacher/academics/syllabus?subject_id=` | Units of my classes and subjects this year with `completion_percentage` |
+| `PATCH /mobile/teacher/academics/syllabus/{id}/progress` | `{ completion_percentage: 0-100 }`; 100 marks the unit completed |
+| `GET/POST /mobile/teacher/academics/lesson-plans` | Mine, newest date first (filter `section_id`, `subject_id`, `unit_id`). POST `{ unit_id, section_id, planned_date, topic, learning_objectives?, teaching_aid?, homework_assigned?, status?: draft|submitted }` |
+| `PATCH/DELETE /mobile/teacher/academics/lesson-plans/{id}` | Edit, submit, or (after the school approves) mark `completed`. Delete only draft or submitted plans. 409 `PLAN_LOCKED`, `PLAN_NOT_APPROVED` |
+| `GET/POST /mobile/teacher/academics/study-materials` · `DELETE .../{id}` | Share `{ class_id, subject_id, section_id?, unit_id?, title, description?, material_type?, file_id? (own upload from POST /files) or external_url? }`; only the uploader deletes (403 `NOT_YOUR_MATERIAL`) |
+
+Parent app (Module 3), read-only for my child's class: `GET /mobile/parent/children/{id}/academics/syllabus`, `/lesson-plans` (only plans the school has approved or the teacher completed) and `/study-materials` (class-wide ones and those for my child's section); filters `subject_id`, `unit_id`. The school still creates units and approves plans in the admin web (`/admin/academics/*`).
+
+### Office app shells: Accountant, Librarian, Store keeper
+
+These roles open the Office app (`GET /me` gives `mobile_apps: ['office']`) but have no access to `/mobile/office/*` or `/mobile/principal/*` (AO and Principal only). The Transport in-charge tab uses `/mobile/transport/*` (`GET live`, `GET sos`). Each call needs the role and the permission shown.
+
+| Call | Use |
+| --- | --- |
+| `GET /mobile/accountant/home` (`fees.view`) | `{ academic_year, today, outstanding, overdue_amount, students_overdue, pending_requests }` |
+| `GET /mobile/accountant/collection/today?mine=` | Collection today: `receipts`, `fees`, `advance`, `library_fines`, `refunds`, `net`, `cash_in_hand`, `by_mode[]`, `latest_receipts[]`; `mine=true` counts only what I received |
+| `GET /mobile/accountant/receipts` · `/dues` | Payments list (from, to, search, mode, status) and the defaulters report |
+| `GET /mobile/librarian/home` (`library.view`) | Counts: issued_today, returned_today, due_today, overdue, on_loan, due_soon, lost, running_fines, follow_ups_due |
+| `GET /mobile/librarian/copies/lookup?code=` · `/members/lookup?code=` | Scan a book (barcode or accession number; 404 `COPY_NOT_FOUND`) or a member (card, ID card QR, admission or employee number, staff mobile) |
+| `GET /mobile/librarian/loans?state=due_today|overdue|on_loan|due_soon` | Paginated loans |
+| `POST /mobile/librarian/issues` · `/returns` | `{ member_id, codes[], due_date?, purpose?, section_id?, remarks? }` (all or nothing; admin error codes) and `{ items: [{ code, condition?, damage_fine?, remarks? }] }` |
+| `GET /mobile/store/home` (`inventory.view`) · `/stores` · `/items?search=&low=&store_id=` · `/requisitions?status=` | Stock summary with low items, stores, items and requisitions |
+| `GET /mobile/store/items/lookup?code=` | Scan an item: its `code` is the barcode; 404 `ITEM_NOT_FOUND` |
+| `POST /mobile/store/receipts` · `/issues` (`inventory.stock`) | `{ store_id, vendor_id?, invoice_no?, received_on?, lines: [{ code, quantity, rate }] }` and `{ store_id, department_id|user_id|section_id, purpose, lines: [{ code, quantity }] }` |
+
 ### Missed punches
 
 A staff member who forgot to check in or out asks from the app (`/me/staff/missed-punches`, above). The office decides on the web in Staff attendance:

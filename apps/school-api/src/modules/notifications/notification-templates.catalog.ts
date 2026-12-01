@@ -69,6 +69,8 @@ export const TEMPLATES = {
   FLEET_DOCUMENT_EXPIRY: 'FLEET_DOCUMENT_EXPIRY',
   TRANSPORT_ASSIGNED: 'TRANSPORT_ASSIGNED',
   TRANSPORT_REMOVED: 'TRANSPORT_REMOVED',
+  TRANSPORT_CHANGE_REQUESTED: 'TRANSPORT_CHANGE_REQUESTED',
+  TRANSPORT_CHANGE_DECIDED: 'TRANSPORT_CHANGE_DECIDED',
   BUS_RIDER_CHANGED: 'BUS_RIDER_CHANGED',
   CREW_DOCUMENT_EXPIRY: 'CREW_DOCUMENT_EXPIRY',
   CREW_DOCUMENT_EXPIRY_SELF: 'CREW_DOCUMENT_EXPIRY_SELF',
@@ -1910,6 +1912,44 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
       ta: {
         title: '{{student}} பேருந்து நிறுத்தம்',
         body: '{{student}} {{route}} வழியில் உள்ளார். ஏறும் இடம்: {{pickup}}. இறங்கும் இடம்: {{drop}}.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.TRANSPORT_CHANGE_REQUESTED,
+    category: 'transport',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Bus request: {{student}}',
+        body: 'A parent asked to change the school bus for {{student}}. Review it in Transport.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'பேருந்து கோரிக்கை: {{student}}',
+        body: '{{student}} பள்ளிப் பேருந்தை மாற்றப் பெற்றோர் கேட்டுள்ளனர். போக்குவரத்துப் பகுதியில் பார்க்கவும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.TRANSPORT_CHANGE_DECIDED,
+    category: 'transport',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Bus request {{outcome}}',
+        body: 'Your school bus request for {{student}} was {{outcome}}. Note: {{note}}',
+        sms_body: null,
+      },
+      ta: {
+        title: 'பேருந்து கோரிக்கை: {{outcome}}',
+        body: '{{student}} பள்ளிப் பேருந்து கோரிக்கை: {{outcome}}. குறிப்பு: {{note}}',
         sms_body: null,
       },
     },

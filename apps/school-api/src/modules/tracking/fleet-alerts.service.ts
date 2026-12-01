@@ -21,7 +21,7 @@ import {
   SosLocationDto,
   SosResultDto,
 } from './dto/fleet-alert.dto';
-import { ALERT_KINDS, AlertKind, FleetAlert } from './entities/fleet-alert.entity';
+import { ALERT_KINDS, AlertKind, EMERGENCY_KINDS, FleetAlert, isEmergencyKind } from './entities/fleet-alert.entity';
 import { TransportTrip } from './entities/transport-trip.entity';
 import {
   ALERT_KIND_LABELS,
@@ -72,15 +72,16 @@ export class FleetAlertsService {
     const vehicle = await this.trips.crewVehicle(user);
     const trip = await this.sosTrip(schoolId, dto.trip_id, vehicle);
 
+    const kind = dto.kind ?? 'sos';
     const since = MoreThan(new Date(Date.now() - SOS_REPEAT_MS));
     const candidates = await this.alerts.find({
       where: [
-        { school_id: schoolId, kind: 'sos', raised_by: user.id, status: Not('resolved'), raised_at: since },
+        { school_id: schoolId, kind, raised_by: user.id, status: Not('resolved'), raised_at: since },
         ...(vehicle
           ? [
               {
                 school_id: schoolId,
-                kind: 'sos' as const,
+                kind,
                 vehicle_id: vehicle.id,
                 status: Not('resolved' as const),
                 raised_at: since,
@@ -98,7 +99,7 @@ export class FleetAlertsService {
     const alert = await this.alerts.save(
       this.alerts.create({
         school_id: schoolId,
-        kind: 'sos',
+        kind,
         severity: 'critical',
         status: 'open',
         source: 'driver_app',
@@ -107,7 +108,11 @@ export class FleetAlertsService {
         route_id: bus.route?.id ?? null,
         device_id: bus.vehicle?.device_id ?? null,
         raised_by: user.id,
-        message: `SOS from ${user.name} (${role})${dto.note ? `: ${dto.note}` : ''}`.slice(0, 300),
+        message:
+          `${kind === 'sos' ? 'SOS' : ALERT_KIND_LABELS[kind]} from ${user.name} (${role})${dto.note ? `: ${dto.note}` : ''}`.slice(
+            0,
+            300,
+          ),
         position,
         data: { role, phone: user.mobile, ...(dto.note ? { note: dto.note } : {}) },
         raised_at: new Date(),
@@ -129,12 +134,12 @@ export class FleetAlertsService {
     const vehicle = await this.trips.crewVehicle(user);
     const alert = await this.alerts.findOne({
       where: [
-        { school_id: user.school_id!, kind: 'sos', raised_by: user.id, status: Not('resolved') },
+        { school_id: user.school_id!, kind: In([...EMERGENCY_KINDS]), raised_by: user.id, status: Not('resolved') },
         ...(vehicle
           ? [
               {
                 school_id: user.school_id!,
-                kind: 'sos' as const,
+                kind: In([...EMERGENCY_KINDS]),
                 vehicle_id: vehicle.id,
                 status: Not('resolved' as const),
               },
@@ -231,6 +236,7 @@ export class FleetAlertsService {
       .leftJoin(User, 'u', 'u.id = a.raised_by')
       .where('a.school_id = :schoolId', { schoolId });
     if (query.kind) qb.andWhere('a.kind = :kind', { kind: query.kind });
+    if (query.emergency) qb.andWhere('a.kind IN (:...emergencyKinds)', { emergencyKinds: [...EMERGENCY_KINDS] });
     if (query.status) qb.andWhere('a.status = :status', { status: query.status });
     if (query.active) qb.andWhere(`a.status <> 'resolved'`);
     if (query.severity) qb.andWhere('a.severity = :severity', { severity: query.severity });
@@ -250,7 +256,7 @@ export class FleetAlertsService {
   async insights(schoolId: number): Promise<AlertInsightsDto> {
     const [counts] = await this.dataSource.query(
       `SELECT COUNT(*) FILTER (WHERE status = 'open')::int AS open,
-              COUNT(*) FILTER (WHERE status <> 'resolved' AND kind = 'sos')::int AS sos_active,
+              COUNT(*) FILTER (WHERE status <> 'resolved' AND kind IN ('sos', 'child_unwell', 'accident'))::int AS sos_active,
               COUNT(*) FILTER (WHERE status <> 'resolved' AND severity = 'high')::int AS high_active,
               COUNT(*) FILTER (WHERE status = 'acknowledged')::int AS acknowledged,
               COUNT(*) FILTER (WHERE status = 'resolved' AND resolved_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2)::int AS resolved_today,
@@ -287,7 +293,7 @@ export class FleetAlertsService {
         { id: alert.id, status: 'open' },
         { status: 'acknowledged', acknowledged_by: actor.id, acknowledged_at: new Date() },
       );
-      if (alert.kind === 'sos') {
+      if (isEmergencyKind(alert.kind)) {
         await this.tellCrew(alert, TEMPLATES.SOS_ACKNOWLEDGED, {
           by: actor.name,
           time: clockIn(new Date(), this.app.timeZone),
@@ -295,7 +301,7 @@ export class FleetAlertsService {
       }
     }
     const presented = await this.changed(schoolId, id);
-    if (alert.kind === 'sos') this.realtime.toUsers(await this.crewOf(alert), 'sos.updated', presented);
+    if (isEmergencyKind(alert.kind)) this.realtime.toUsers(await this.crewOf(alert), 'sos.updated', presented);
     return presented;
   }
 
@@ -312,7 +318,7 @@ export class FleetAlertsService {
       ...(alert.acknowledged_at ? {} : { acknowledged_by: actor.id, acknowledged_at: now }),
     });
     const presented = await this.changed(schoolId, id);
-    if (alert.kind === 'sos') {
+    if (isEmergencyKind(alert.kind)) {
       const bus = await this.busInfo(alert.vehicle_id, alert.route_id);
       const data = { by: actor.name, bus: this.busLabel(bus), note: dto.resolution_note };
       await this.tellCrew(alert, TEMPLATES.SOS_RESOLVED, data);
