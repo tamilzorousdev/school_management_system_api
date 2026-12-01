@@ -83,6 +83,10 @@ export function tripFlag(rider: RiderMarks, tripEnded: boolean): TripFlag | null
   return null;
 }
 
+export function pageOf<T>(items: T[], page: number, limit: number): T[] {
+  return items.slice((page - 1) * limit, page * limit);
+}
+
 export function missedTheBus<T extends RiderMarks>(riders: T[]): T[] {
   if (!riders.some((rider) => rider.boarded || rider.alighted)) return [];
   return riders.filter((rider) => !rider.boarded && !rider.alighted && !rider.away_today);

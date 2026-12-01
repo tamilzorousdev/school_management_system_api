@@ -264,14 +264,15 @@ export class CanteenBillingService {
   }
 
   async ledger(schoolId: number, query: PaymentQueryDto): Promise<Paginated<PaymentLedgerDto>> {
-    const params: unknown[] = [schoolId, this.app.timeZone];
+    const params: unknown[] = [schoolId];
     const where = ['p.school_id = $1'];
     const add = (value: unknown): string => {
       params.push(value);
       return `$${params.length}`;
     };
-    if (query.from) where.push(`(p.created_at AT TIME ZONE $2)::date >= ${add(query.from)}::date`);
-    if (query.to) where.push(`(p.created_at AT TIME ZONE $2)::date <= ${add(query.to)}::date`);
+    if (query.from)
+      where.push(`(p.created_at AT TIME ZONE ${add(this.app.timeZone)})::date >= ${add(query.from)}::date`);
+    if (query.to) where.push(`(p.created_at AT TIME ZONE ${add(this.app.timeZone)})::date <= ${add(query.to)}::date`);
     if (query.mode) where.push(`p.mode = ${add(query.mode)}`);
     if (query.is_refund !== undefined) where.push(`p.is_refund = ${add(query.is_refund)}`);
     const sorts: Record<string, string> = {

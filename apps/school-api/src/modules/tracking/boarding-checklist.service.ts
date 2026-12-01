@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
+import { Brackets, DataSource, In, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
 import { AppException, AuthUser, paginate, Paginated } from '@app/common';
 import { appConfig, AppConfig } from '../../config/configuration';
 import { todayIn } from '../../shared/dates';
@@ -12,7 +12,15 @@ import { TransportMode } from '../transport/entities/student-transport.entity';
 import { TransportRoute } from '../transport/entities/transport-route.entity';
 import { RoutesService } from '../transport/routes.service';
 import { awayLookup } from '../../shared/student-away';
-import { checklistSummary, missedTheBus, RiderMarks, riderStatus, tripFlag, undoRefusal } from './boarding.logic';
+import {
+  checklistSummary,
+  missedTheBus,
+  pageOf,
+  RiderMarks,
+  riderStatus,
+  tripFlag,
+  undoRefusal,
+} from './boarding.logic';
 import {
   BoardingHistoryQueryDto,
   BoardingMarkDto,
@@ -22,6 +30,7 @@ import {
   TripHistoryDto,
 } from './dto/checklist.dto';
 import { RiderDto } from './dto/tracking.dto';
+import { TripFlag } from './boarding.logic';
 import { TransportTrip } from './entities/transport-trip.entity';
 import { TripBoarding } from './entities/trip-boarding.entity';
 import { LiveGateway } from './live.gateway';
@@ -29,6 +38,7 @@ import { ridesOn } from './tracking.logic';
 import { TripsService } from './trips.service';
 
 const HISTORY_DAYS = 30;
+const FLAG_RANGE_DAYS = 366;
 
 const TRIP_LABELS: Record<TransportTrip['kind'], { en: string; ta: string }> = {
   pickup: { en: 'morning bus', ta: 'காலை' },
@@ -263,14 +273,35 @@ export class BoardingChecklistService {
           }
         }),
       );
+    qb.orderBy('t.trip_date', 'DESC').addOrderBy('t.started_at', 'DESC');
+    if (query.flag && query.flag !== 'any') {
+      return this.flaggedHistory(qb, studentId, query.flag, { from, to }, query);
+    }
     const [rows, total] = await qb
-      .orderBy('t.trip_date', 'DESC')
-      .addOrderBy('t.started_at', 'DESC')
       .skip((query.page - 1) * query.limit)
       .take(query.limit)
       .getManyAndCount();
     const items = (await this.studentTrips(rows, [studentId])).map((row) => row.trip);
     return paginate([items, total], query.page, query.limit);
+  }
+
+  private async flaggedHistory(
+    qb: SelectQueryBuilder<TransportTrip>,
+    studentId: number,
+    flag: TripFlag,
+    range: { from: string; to: string },
+    query: BoardingHistoryQueryDto,
+  ): Promise<Paginated<StudentTripDto>> {
+    if (range.from < addDays(range.to, -FLAG_RANGE_DAYS)) {
+      throw AppException.validation([
+        { field: 'from', message: `A flag filter covers at most ${FLAG_RANGE_DAYS} days` },
+      ]);
+    }
+    const rows = await qb.getMany();
+    const flagged = (await this.studentTrips(rows, [studentId]))
+      .map((row) => row.trip)
+      .filter((trip) => trip.flag === flag);
+    return paginate([pageOf(flagged, query.page, query.limit), flagged.length], query.page, query.limit);
   }
 
   async sectionDay(schoolId: number, sectionId: number, date: string | undefined): Promise<SectionBusBoardingDto> {
