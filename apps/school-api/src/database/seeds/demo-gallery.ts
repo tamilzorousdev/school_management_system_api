@@ -251,12 +251,7 @@ export async function seedDemoGallery(manager: EntityManager, school: School): P
     if (existingMediaCount === 0) {
       let coverId: number | null = null;
       for (const [idx, photo] of def.photos.entries()) {
-        const { full, thumb, hash } = await generateDemoImage(
-          photo.title,
-          def.title,
-          photo.bg,
-          photo.accent,
-        );
+        const { full, thumb, hash } = await generateDemoImage(photo.title, def.title, photo.bg, photo.accent);
         const slug = `${album.id}-${idx + 1}`;
         const storageKey = `gallery/${school.id}/${album.id}/photo-${slug}.jpg`;
         const thumbKey = `gallery/${school.id}/${album.id}/thumb-${slug}.jpg`;
