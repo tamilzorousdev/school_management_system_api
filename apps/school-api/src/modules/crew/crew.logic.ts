@@ -70,6 +70,7 @@ export interface CrewCheck {
   document_type: StaffDocumentType;
   document_status: DocumentState;
   document_id: number | null;
+  document_remarks: string | null;
   expiry: ExpiryState;
   clear: boolean;
   problem: string | null;
@@ -162,6 +163,7 @@ export function crewChecks(role: CrewRole, dates: CrewDates, documents: CrewDocu
       document_type: check.document,
       document_status: status,
       document_id: document?.id ?? null,
+      document_remarks: document?.status === 'rejected' ? (document.remarks ?? null) : null,
       expiry,
       clear: problem === null,
       problem,

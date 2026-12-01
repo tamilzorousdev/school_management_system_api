@@ -128,6 +128,18 @@ describe('crew checks', () => {
     expect(checks[1].renewal).toBeNull();
   });
 
+  it('gives the reason when the counted copy itself was rejected', () => {
+    const [check] = crewChecks(
+      'attendant',
+      validDates,
+      [{ ...doc(9, 'medical_fitness', 'rejected', 5), remarks: 'Photo is blurred' }],
+      TODAY,
+    );
+    expect(check).toMatchObject({ document_status: 'rejected', document_remarks: 'Photo is blurred', renewal: null });
+    const [ok] = crewChecks('attendant', validDates, [doc(3, 'medical_fitness', 'verified', 1)], TODAY);
+    expect(ok.document_remarks).toBeNull();
+  });
+
   it('shows a rejected renewal with its reason and keeps the verified copy', () => {
     const [check] = crewChecks(
       'attendant',

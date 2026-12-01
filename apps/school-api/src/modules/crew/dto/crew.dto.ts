@@ -255,6 +255,14 @@ export class CrewCheckDto {
   @ApiProperty({ nullable: true, type: Number, example: 41 })
   document_id: number | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'Photo is blurred',
+    description: "The office's reason when the counted document was rejected",
+  })
+  document_remarks: string | null;
+
   @ApiProperty({ type: ExpiryStateDto })
   expiry: ExpiryStateDto;
 

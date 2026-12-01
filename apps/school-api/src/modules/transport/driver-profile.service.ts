@@ -51,7 +51,7 @@ export class DriverProfileService {
   async update(actor: AuthUser, dto: UpdateDriverProfileDto): Promise<DriverProfileDto> {
     const staff = await this.staffOf(actor);
     if (dto.photo_file_id) {
-      const file = await this.files.assertAttachable(dto.photo_file_id, staff.school_id, 'photo_file_id');
+      const file = await this.files.assertOwnUpload(dto.photo_file_id, staff.school_id, actor.id, 'photo_file_id');
       if (!file.mime_type.startsWith('image/')) {
         throw AppException.validation([{ field: 'photo_file_id', message: 'The photo must be an image (PNG or JPG)' }]);
       }
@@ -76,10 +76,7 @@ export class DriverProfileService {
 
   async uploadDocument(actor: AuthUser, dto: CrewRenewalInputDto): Promise<StaffDocumentDto> {
     const staff = await this.staffOf(actor);
-    const file = await this.files.assertAttachable(dto.file_id, staff.school_id);
-    if (file.created_by !== actor.id) {
-      throw AppException.validation([{ field: 'file_id', message: 'Upload the file from your own account first' }]);
-    }
+    await this.files.assertOwnUpload(dto.file_id, staff.school_id, actor.id);
     return this.crew.uploadRenewal(staff.school_id, staff.id, dto);
   }
 
@@ -122,5 +119,8 @@ export function dutyMessage(me: {
       : `${check.label}: ${check.problem}`,
   );
   const renew = failing.some((check) => check.problem === 'Expired');
-  return `${parts.join('. ')}. ${renew ? 'Renew it and give a copy' : 'Give the documents'} to the transport office.`;
+  const ask = renew
+    ? 'Renew it and upload the new copy in My documents'
+    : 'Upload the documents in My documents, or give them to the transport office';
+  return `${parts.join('. ')}. ${ask}.`;
 }
