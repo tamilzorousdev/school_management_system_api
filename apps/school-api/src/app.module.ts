@@ -7,6 +7,7 @@ import { YearContextInterceptor } from './shared/year-context.interceptor';
 import { DatabaseModule } from './database/database.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { EmergencyModule } from './modules/emergency/emergency.module';
+import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { SurveysModule } from './modules/surveys/surveys.module';
 import { GalleryModule } from './modules/gallery/gallery.module';
 import { AppraisalsModule } from './modules/appraisals/appraisals.module';
@@ -106,6 +107,7 @@ import { HostelModule } from './modules/hostel/hostel.module';
     PerformanceModule,
     FeedbackModule,
     EmergencyModule,
+    ApprovalsModule,
     SurveysModule,
     GalleryModule,
     AppraisalsModule,

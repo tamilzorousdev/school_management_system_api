@@ -69,7 +69,7 @@ export class MyStaffService {
   async updateProfile(actor: AuthUser, dto: UpdateMyStaffProfileDto): Promise<MyStaffProfileDto> {
     const row = await this.mine(actor);
     if (dto.photo_file_id) {
-      const file = await this.files.assertAttachable(dto.photo_file_id, row.school_id, 'photo_file_id');
+      const file = await this.files.assertOwnUpload(dto.photo_file_id, row.school_id, actor.id, 'photo_file_id');
       if (!file.mime_type.startsWith('image/')) {
         throw AppException.validation([{ field: 'photo_file_id', message: 'The photo must be an image (PNG or JPG)' }]);
       }
@@ -119,6 +119,7 @@ export class MyStaffService {
 
   async addDocument(actor: AuthUser, dto: StaffDocumentInputDto): Promise<StaffDocumentDto> {
     const row = await this.mine(actor);
+    await this.files.assertOwnUpload(dto.file_id, row.school_id, actor.id);
     return this.staff.addDocument(row.school_id, row.id, dto);
   }
 

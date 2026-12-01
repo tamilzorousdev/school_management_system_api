@@ -49,6 +49,7 @@ describe('inbox scope', () => {
     const [where] = notifications.update.mock.calls[0] as unknown as [Where];
     expect(hiddenTemplates(where)).toEqual(templatesNotFor('parent'));
     expect(hiddenTemplates(where)).toContain('LEAVE_APPROVAL_NEEDED');
+    expect(hiddenTemplates(where)).not.toContain('STAFF_LEAVE_STATUS');
     expect(statusIsNotExpired(where)).toBe(true);
   });
 

@@ -52,6 +52,16 @@ export interface CrewDocumentRef {
   type: string;
   status: VerificationStatus;
   created_at: Date;
+  expiry_date?: string | null;
+  remarks?: string | null;
+}
+
+export interface CrewRenewal {
+  document_id: number;
+  status: VerificationStatus;
+  expiry_date: string | null;
+  remarks: string | null;
+  uploaded_at: Date;
 }
 
 export interface CrewCheck {
@@ -60,26 +70,75 @@ export interface CrewCheck {
   document_type: StaffDocumentType;
   document_status: DocumentState;
   document_id: number | null;
+  document_remarks: string | null;
   expiry: ExpiryState;
   clear: boolean;
   problem: string | null;
+  renewal: CrewRenewal | null;
+}
+
+export function renewedExpiryField(document: {
+  type: string;
+  status: VerificationStatus;
+  expiry_date?: string | null;
+}): keyof CrewDates | null {
+  if (document.status !== 'verified' || !document.expiry_date) return null;
+  return CREW_CHECKS.find((check) => check.document === document.type)?.field ?? null;
+}
+
+export type RenewalRefusal = 'DOCUMENT_TYPE_NOT_NEEDED' | 'EXPIRY_NOT_RENEWED' | 'RENEWAL_PENDING';
+
+export function renewalRefusal(
+  role: CrewRole,
+  type: string,
+  expiryDate: string,
+  today: string,
+  pendingTypes: string[],
+): RenewalRefusal | null {
+  if (!checksFor(role).some((check) => check.document === type)) return 'DOCUMENT_TYPE_NOT_NEEDED';
+  if (expiryDate <= today) return 'EXPIRY_NOT_RENEWED';
+  if (pendingTypes.includes(type)) return 'RENEWAL_PENDING';
+  return null;
 }
 
 export function checksFor(role: CrewRole): CrewCheckDefinition[] {
   return CREW_CHECKS.filter((check) => check.roles.includes(role));
 }
 
-export function latestDocuments(documents: CrewDocumentRef[]): Map<string, CrewDocumentRef> {
+function isNewer(document: CrewDocumentRef, current: CrewDocumentRef | undefined): boolean {
+  if (!current) return true;
+  const gap = document.created_at.getTime() - current.created_at.getTime();
+  return gap > 0 || (gap === 0 && document.id > current.id);
+}
+
+function newestOf(documents: CrewDocumentRef[]): Map<string, CrewDocumentRef> {
   const latest = new Map<string, CrewDocumentRef>();
   for (const document of documents) {
-    const current = latest.get(document.type);
-    const newer =
-      !current ||
-      document.created_at.getTime() > current.created_at.getTime() ||
-      (document.created_at.getTime() === current.created_at.getTime() && document.id > current.id);
-    if (newer) latest.set(document.type, document);
+    if (isNewer(document, latest.get(document.type))) latest.set(document.type, document);
   }
   return latest;
+}
+
+export function latestDocuments(documents: CrewDocumentRef[]): Map<string, CrewDocumentRef> {
+  const newest = newestOf(documents);
+  const verified = newestOf(documents.filter((document) => document.status === 'verified'));
+  return new Map([...newest.keys()].map((type) => [type, verified.get(type) ?? newest.get(type)!]));
+}
+
+export function renewalOf(documents: CrewDocumentRef[], counted: CrewDocumentRef | undefined): CrewRenewal | null {
+  if (!counted || counted.status !== 'verified') return null;
+  const newer = documents.filter(
+    (document) => document.type === counted.type && document.status !== 'verified' && isNewer(document, counted),
+  );
+  const renewal = newestOf(newer).get(counted.type);
+  if (!renewal) return null;
+  return {
+    document_id: renewal.id,
+    status: renewal.status,
+    expiry_date: renewal.expiry_date ?? null,
+    remarks: renewal.remarks ?? null,
+    uploaded_at: renewal.created_at,
+  };
 }
 
 function problemOf(status: DocumentState, expiry: ExpiryState): string | null {
@@ -104,9 +163,11 @@ export function crewChecks(role: CrewRole, dates: CrewDates, documents: CrewDocu
       document_type: check.document,
       document_status: status,
       document_id: document?.id ?? null,
+      document_remarks: document?.status === 'rejected' ? (document.remarks ?? null) : null,
       expiry,
       clear: problem === null,
       problem,
+      renewal: renewalOf(documents, document),
     };
   });
 }

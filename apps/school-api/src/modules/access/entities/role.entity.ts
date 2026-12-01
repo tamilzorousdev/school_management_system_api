@@ -28,7 +28,7 @@ export const SECTION_LABELS: Record<AppSection, string> = {
   transport: 'Transport in-charge',
 };
 
-export const OFFICE_APP_ROLES = ['AO'];
+export const OFFICE_APP_ROLES = ['AO', 'PRINCIPAL'];
 
 export const TRANSPORT_APP_ROLES = ['TRANSPORT_INCHARGE'];
 

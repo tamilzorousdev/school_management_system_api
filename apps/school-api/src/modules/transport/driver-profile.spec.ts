@@ -18,7 +18,7 @@ describe('driver duty message', () => {
         allowed_today: null,
         checks: [check('Medical fitness', 'Expired', '2026-11-10'), check('Driving licence', null)],
       }),
-    ).toBe('Medical fitness expired on 10-11-2026. Renew it and give a copy to the transport office.');
+    ).toBe('Medical fitness expired on 10-11-2026. Renew it and upload the new copy in My documents.');
   });
 
   it('asks for missing documents and covers approval and a day pass', () => {
@@ -28,7 +28,9 @@ describe('driver duty message', () => {
         allowed_today: null,
         checks: [check('Police verification', 'Upload the document')],
       }),
-    ).toBe('Police verification: Upload the document. Give the documents to the transport office.');
+    ).toBe(
+      'Police verification: Upload the document. Upload the documents in My documents, or give them to the transport office.',
+    );
     expect(dutyMessage({ duty_status: 'pending', allowed_today: null, checks: [check('Medical fitness', null)] })).toBe(
       'Waiting for the transport office to approve you for duty.',
     );

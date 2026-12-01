@@ -353,7 +353,7 @@ export class AdminOfficeController {
 
 @ApiBearerAuth()
 @ApiErrors(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN)
-@RequireRoles(ROLES.AO)
+@RequireRoles(ROLES.AO, ROLES.PRINCIPAL)
 @Controller('mobile/office')
 export class MobileOfficeController {
   constructor(

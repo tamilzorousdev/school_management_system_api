@@ -94,6 +94,6 @@ import { StockService } from './stock.service';
     InventoryReportsService,
     InventoryAlertsService,
   ],
-  exports: [AssetsService],
+  exports: [AssetsService, StockService],
 })
 export class InventoryModule {}

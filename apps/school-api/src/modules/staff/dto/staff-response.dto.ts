@@ -133,6 +133,14 @@ export class StaffDocumentDto {
   @ApiProperty({ type: FileDto, nullable: true })
   file: FileDto | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: '2031-08-14',
+    description: 'Expiry printed on this copy (a renewal uploaded by a driver). Applied to the profile when verified.',
+  })
+  expiry_date: string | null;
+
   @ApiProperty()
   created_at: Date;
 }

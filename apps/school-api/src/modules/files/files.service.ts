@@ -174,6 +174,14 @@ export class FilesService {
     return record;
   }
 
+  async assertOwnUpload(fileId: number, schoolId: number, ownerId: number, field = 'file_id'): Promise<FileRecord> {
+    const record = await this.assertAttachable(fileId, schoolId, field);
+    if (record.created_by !== ownerId) {
+      throw AppException.validation([{ field, message: 'Upload the file from your own account first' }]);
+    }
+    return record;
+  }
+
   async presentMany(ids: (number | null)[]): Promise<Map<number, FileDto>> {
     const wanted = [...new Set(ids.filter((id): id is number => typeof id === 'number'))];
     if (!wanted.length) return new Map();

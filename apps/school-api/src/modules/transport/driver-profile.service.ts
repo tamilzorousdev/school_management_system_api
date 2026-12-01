@@ -3,8 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { AppException, AuthUser } from '@app/common';
 import { displayDate } from '../crew/crew.logic';
+import { CrewRenewalInputDto } from '../crew/dto/crew.dto';
 import { CrewService } from '../crew/crew.service';
 import { FilesService } from '../files/files.service';
+import { StaffDocumentDto } from '../staff/dto/staff-response.dto';
 import { Staff } from '../staff/entities/staff.entity';
 import { User } from '../users/entities/user.entity';
 import { DriverProfileDto, UpdateDriverProfileDto } from './dto/driver-profile.dto';
@@ -49,7 +51,7 @@ export class DriverProfileService {
   async update(actor: AuthUser, dto: UpdateDriverProfileDto): Promise<DriverProfileDto> {
     const staff = await this.staffOf(actor);
     if (dto.photo_file_id) {
-      const file = await this.files.assertAttachable(dto.photo_file_id, staff.school_id, 'photo_file_id');
+      const file = await this.files.assertOwnUpload(dto.photo_file_id, staff.school_id, actor.id, 'photo_file_id');
       if (!file.mime_type.startsWith('image/')) {
         throw AppException.validation([{ field: 'photo_file_id', message: 'The photo must be an image (PNG or JPG)' }]);
       }
@@ -65,6 +67,22 @@ export class DriverProfileService {
       if (Object.keys(userChanges).length) await manager.update(User, actor.id, userChanges);
     });
     return this.get(actor);
+  }
+
+  async documents(actor: AuthUser): Promise<StaffDocumentDto[]> {
+    const staff = await this.staffOf(actor);
+    return this.crew.selfDocuments(staff.school_id, staff.id);
+  }
+
+  async uploadDocument(actor: AuthUser, dto: CrewRenewalInputDto): Promise<StaffDocumentDto> {
+    const staff = await this.staffOf(actor);
+    await this.files.assertOwnUpload(dto.file_id, staff.school_id, actor.id);
+    return this.crew.uploadRenewal(staff.school_id, staff.id, dto);
+  }
+
+  async removeDocument(actor: AuthUser, documentId: number): Promise<{ id: number }> {
+    const staff = await this.staffOf(actor);
+    return this.crew.removeRenewal(staff.school_id, staff.id, documentId);
   }
 
   private async staffOf(actor: AuthUser): Promise<Staff> {
@@ -101,5 +119,8 @@ export function dutyMessage(me: {
       : `${check.label}: ${check.problem}`,
   );
   const renew = failing.some((check) => check.problem === 'Expired');
-  return `${parts.join('. ')}. ${renew ? 'Renew it and give a copy' : 'Give the documents'} to the transport office.`;
+  const ask = renew
+    ? 'Renew it and upload the new copy in My documents'
+    : 'Upload the documents in My documents, or give them to the transport office';
+  return `${parts.join('. ')}. ${ask}.`;
 }

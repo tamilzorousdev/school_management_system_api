@@ -14,8 +14,12 @@ export const VEHICLE_SQL = `EXISTS (SELECT 1 FROM vehicles fv WHERE fv.id = :veh
   AND (fv.driver_user_id = st.user_id OR fv.attendant_user_id = st.user_id))`;
 
 const documentVerified = (check: CrewCheckDefinition) =>
-  `(SELECT d.status FROM staff_documents d WHERE d.staff_id = st.id AND d.type = '${check.document}'
-    AND d.deleted_at IS NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1) = 'verified'`;
+  `EXISTS (SELECT 1 FROM staff_documents d WHERE d.staff_id = st.id AND d.type = '${check.document}'
+    AND d.deleted_at IS NULL AND d.status = 'verified')`;
+
+export const DOCUMENTS_PENDING_SQL = `EXISTS (SELECT 1 FROM staff_documents pd WHERE pd.staff_id = st.id
+  AND pd.deleted_at IS NULL AND pd.status = 'pending'
+  AND pd.type IN (${CREW_CHECKS.map((check) => `'${check.document}'`).join(', ')}))`;
 
 const checkClear = (check: CrewCheckDefinition) =>
   `(${documentVerified(check)} AND st.${check.field} >= CAST(:today AS date))`;

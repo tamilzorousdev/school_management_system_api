@@ -19,6 +19,8 @@ import { QualificationInputDto, StaffDocumentInputDto } from '../staff/dto/staff
 import { QualificationDto, StaffDocumentDto } from '../staff/dto/staff-response.dto';
 import { MyStaffService } from '../staff/my-staff.service';
 import { CheckInStatusDto, LocationDto, StaffMonthDto } from '../staff-attendance/dto/staff-attendance.dto';
+import { MissedPunchDto, MissedPunchInputDto } from '../staff-attendance/dto/missed-punch.dto';
+import { MissedPunchService } from '../staff-attendance/missed-punch.service';
 import { StaffAttendanceService } from '../staff-attendance/staff-attendance.service';
 import { LeaveBalanceDto, StaffLeaveDto, StaffLeaveInputDto } from '../staff-leave/dto/staff-leave.dto';
 import { StaffLeaveService } from '../staff-leave/staff-leave.service';
@@ -37,6 +39,7 @@ export class MeStaffController {
     private readonly access: MobileAccessService,
     private readonly staffAttendance: StaffAttendanceService,
     private readonly staffLeaves: StaffLeaveService,
+    private readonly missedPunches: MissedPunchService,
   ) {}
 
   @Get('profile')
@@ -209,5 +212,35 @@ export class MeStaffController {
   @ApiErrors(HttpStatus.CONFLICT)
   cancel(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
     return this.staffLeaves.cancel(user, id);
+  }
+
+  @Get('missed-punches')
+  @ApiOperation({ summary: 'My missed-punch requests, newest first (last 50)' })
+  @ApiEnvelope(MissedPunchDto, { isArray: true })
+  myMissedPunches(@CurrentUser() user: AuthUser) {
+    return this.missedPunches.mine(user);
+  }
+
+  @Post('missed-punches')
+  @ResponseMessage('Request sent')
+  @ApiOperation({
+    summary: 'Ask to correct a day I forgot to check in or out',
+    description:
+      'date within the last 30 days, not in the future; check_in_time and/or check_out_time as HH:mm (school time); reason 3 to 255 characters. Approved by anyone with staff attendance manage permission; on approval the times are written into that day’s attendance. 400 VALIDATION_FAILED, 404 NOT_STAFF, 409 MISSED_PUNCH_PENDING (one open request per day).',
+  })
+  @ApiEnvelope(MissedPunchDto, { status: HttpStatus.CREATED, message: 'Request sent' })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  requestMissedPunch(@CurrentUser() user: AuthUser, @Body() dto: MissedPunchInputDto) {
+    return this.missedPunches.request(user, dto);
+  }
+
+  @Post('missed-punches/:id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Request cancelled')
+  @ApiOperation({ summary: 'Cancel my missed-punch request while it is waiting (409 MISSED_PUNCH_NOT_PENDING)' })
+  @ApiEnvelope(MissedPunchDto, { message: 'Request cancelled' })
+  @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  cancelMissedPunch(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.missedPunches.cancel(user, id);
   }
 }
