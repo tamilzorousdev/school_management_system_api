@@ -75,7 +75,7 @@ export class MobileDriverOpsController {
   @ApiOperation({
     summary: 'Scan a bus pass or ID card: who it is, the pass status, wrong-bus check and what to mark',
     description:
-      'Nothing is marked here. Show the warnings, then mark with POST /mobile/driver/trips/{id}/boardings { action: trip.suggested_action, qr_token }. A child with the pass on hold may still board (confirm first); the parent and the office are told. 400 QR_INVALID, 409 QR_REPLACED, 404 PASS_NOT_FOUND, TRANSPORT_NOT_FOUND.',
+      'Nothing is marked here. Show the warnings, then mark with POST /mobile/driver/trips/{id}/boardings { action: trip.suggested_action, qr_token }. A child with the pass on hold may still board (confirm first); the parent and the office are told. 400 QR_INVALID, 409 QR_REPLACED, 404 QR_OTHER_SCHOOL, PASS_NOT_FOUND, TRANSPORT_NOT_FOUND.',
   })
   @ApiEnvelope(ScanResultDto)
   @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
