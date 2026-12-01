@@ -383,7 +383,8 @@ export class HostelStudyController {
   @Get('study/report')
   @RequirePermissions(PERMISSIONS.HOSTEL_VIEW)
   @ApiOperation({
-    summary: 'Study attendance per resident (default: last 30 days). sort: name, percent, absent, sessions',
+    summary:
+      'Study attendance per resident (default: last 30 days). sort: class (default), name, percent, absent, sessions',
   })
   @ApiEnvelope(StudyReportRowDto, { paginated: true })
   @ApiErrors(HttpStatus.BAD_REQUEST)
@@ -671,6 +672,30 @@ export class MobileHostelStudyController {
   @ApiEnvelope(StudyScheduleDto, { isArray: true })
   schedules(@CurrentUser() user: AuthUser, @Query() query: StudyScheduleQueryDto) {
     return this.study.schedules(schoolOf(user), query);
+  }
+
+  @Post('schedules')
+  @RequirePermissions(PERMISSIONS.HOSTEL_STUDY_HALL)
+  @ResponseMessage('Study schedule added')
+  @ApiOperation({ summary: 'Add study hours for a hostel, a block or a study hall' })
+  @ApiEnvelope(StudyScheduleDto, { status: HttpStatus.CREATED })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND)
+  createSchedule(@CurrentUser() user: AuthUser, @Body() dto: StudyScheduleInputDto) {
+    return this.study.createSchedule(schoolOf(user), dto, user);
+  }
+
+  @Patch('schedules/:id')
+  @RequirePermissions(PERMISSIONS.HOSTEL_STUDY_HALL)
+  @ResponseMessage('Study schedule updated')
+  @ApiOperation({ summary: 'Change a study schedule' })
+  @ApiEnvelope(StudyScheduleDto)
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND)
+  updateSchedule(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: StudySchedulePatchDto,
+  ) {
+    return this.study.updateSchedule(schoolOf(user), id, dto, user);
   }
 
   @Get('today')

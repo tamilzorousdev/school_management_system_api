@@ -354,9 +354,17 @@ export class HostelAdmissionsService {
     const rows = await this.dataSource.query(
       `SELECT ${STUDENT_COLUMNS}, ha.id AS hostel_admission_id, ap.id AS application_id, ap.status AS application_status
        FROM students s ${studentJoins('s')}
-       LEFT JOIN hostel_admissions ha ON ha.student_id = s.id AND ha.status <> 'checked_out' AND ha.deleted_at IS NULL
-       LEFT JOIN hostel_applications ap ON ap.student_id = s.id AND ap.academic_year_id = ay.id
-         AND ap.status IN ('pending', 'waitlisted', 'approved') AND ap.deleted_at IS NULL
+       LEFT JOIN LATERAL (
+         SELECT h.id FROM hostel_admissions h
+         WHERE h.student_id = s.id AND h.school_id = s.school_id AND h.status <> 'checked_out' AND h.deleted_at IS NULL
+         ORDER BY h.id DESC LIMIT 1
+       ) ha ON true
+       LEFT JOIN LATERAL (
+         SELECT p.id, p.status FROM hostel_applications p
+         WHERE p.student_id = s.id AND p.school_id = s.school_id AND p.academic_year_id = ay.id
+           AND p.status IN ('pending', 'waitlisted', 'approved') AND p.deleted_at IS NULL
+         ORDER BY p.id DESC LIMIT 1
+       ) ap ON true
        WHERE ${where.join(' AND ')}
        ORDER BY s.first_name, s.last_name LIMIT 20`,
       params,

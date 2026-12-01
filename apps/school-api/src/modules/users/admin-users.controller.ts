@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelope, ApiErrors, AuthUser, CurrentUser, RequirePermissions, ResponseMessage } from '@app/common';
 import { PERMISSIONS } from '../access/access.catalog';
 import { CreateUserDto, UpdateUserDto, UserQueryDto } from './dto/user-input.dto';
-import { UserInsightsDto, UserListItemDto, UserProfileDto } from './dto/user-response.dto';
+import { UserInsightsDto, UserListRowDto, UserProfileDto } from './dto/user-response.dto';
 import { UsersService } from './users.service';
 
 @ApiTags('Admin · Users')
@@ -20,7 +20,7 @@ export class AdminUsersController {
     description:
       'search matches name, mobile and email (every word must match). sort: created_at, name, last_login_at.',
   })
-  @ApiEnvelope(UserListItemDto, { paginated: true })
+  @ApiEnvelope(UserListRowDto, { paginated: true })
   @ApiErrors(HttpStatus.BAD_REQUEST)
   list(@Query() query: UserQueryDto, @CurrentUser() actor: AuthUser) {
     return this.users.list(query, actor);

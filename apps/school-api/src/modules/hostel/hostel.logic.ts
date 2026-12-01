@@ -80,6 +80,16 @@ export function genderAllowed(hostel: HostelGenderRule, studentGender: string): 
   return studentGender === 'female';
 }
 
+export function wardenGenderError(hostel: HostelGenderRule, staffGender: string | null): string | null {
+  if (hostel === 'mixed') return null;
+  const wanted = hostel === 'boys' ? 'male' : 'female';
+  if (staffGender === wanted) return null;
+  if (staffGender === 'male' || staffGender === 'female') {
+    return `A ${staffGender} warden cannot be assigned to a ${hostel} hostel`;
+  }
+  return `Only a ${wanted} warden can be assigned to a ${hostel} hostel`;
+}
+
 export type ApplicationState = 'pending' | 'waitlisted' | 'approved' | 'rejected' | 'cancelled' | 'admitted';
 export const APPLICATION_ACTIONS = {
   approve: 'approve',

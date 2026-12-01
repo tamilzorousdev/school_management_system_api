@@ -501,4 +501,32 @@ export class MobileHostelMovementController {
   approved(@CurrentUser() user: AuthUser, @Param('studentId', ParseIntPipe) studentId: number) {
     return this.visitors.approvedVisitors(schoolOf(user), studentId);
   }
+
+  @Get('blocklist')
+  @RequirePermissions(PERMISSIONS.HOSTEL_VISITOR)
+  @ApiOperation({ summary: 'Blocked members: mobile numbers not allowed to visit' })
+  @ApiEnvelope(BlocklistDto, { isArray: true })
+  blocklist(@CurrentUser() user: AuthUser) {
+    return this.visitors.blocklist(schoolOf(user));
+  }
+
+  @Post('blocklist')
+  @RequirePermissions(PERMISSIONS.HOSTEL_MANAGE)
+  @ResponseMessage('Number blocked')
+  @ApiOperation({ summary: 'Block a mobile number from visiting (409 HOSTEL_ALREADY_BLOCKED)' })
+  @ApiEnvelope(BlocklistDto, { status: HttpStatus.CREATED })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.CONFLICT)
+  block(@CurrentUser() user: AuthUser, @Body() dto: BlocklistInputDto) {
+    return this.visitors.block(schoolOf(user), dto, user);
+  }
+
+  @Delete('blocklist/:id')
+  @RequirePermissions(PERMISSIONS.HOSTEL_MANAGE)
+  @ResponseMessage('Number unblocked')
+  @ApiOperation({ summary: 'Unblock a mobile number' })
+  @ApiEnvelope()
+  @ApiErrors(HttpStatus.NOT_FOUND)
+  async unblock(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    await this.visitors.unblock(schoolOf(user), id, user);
+  }
 }

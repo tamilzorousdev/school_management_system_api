@@ -951,6 +951,8 @@ New role **Gate in-charge** (`GATE_INCHARGE`, Staff app; demo 9000000009). Permi
 
 **Wings and gate passes**: a new pass goes to the class teacher, the admin, the principal and only the AOs of that student's wing (plus the head AO). A wing AO sees and decides passes of their wings only (`403 OUTSIDE_YOUR_WING`, opening one by id gives `404 GATE_PASS_NOT_FOUND`). A pass still waiting after `office_escalate_minutes` (gate settings, default 30) is sent to the head AO (`GATE_PASS_ESCALATED`) and shows `escalated_to_head_ao: true`; it stays pending and anyone allowed can still decide it.
 
+**Return and overdue.** A pass now goes `approved` → `released` → `returned`. Create calls (admin, Staff app class teacher, parent) accept an optional `expected_return_at` (ISO date-time, after the pass start, else 400 on that field). `POST /admin/gate/passes/{id}/return` and `POST /mobile/teacher/gate/passes/{id}/return` (`gate.operate`, body `{ note? }` up to 255) mark the student back and return the pass; `404 GATE_PASS_NOT_FOUND`, `409 GATE_PASS_NOT_RELEASED` when the pass is not `released`. The parents and the office (ADMIN, PRINCIPAL, AO) get `GATE_PASS_RETURNED`. Every pass now carries `expected_return_at`, `returned_at`, `returned_by` `{ id, name }`, `return_note` and `is_overdue` (released, not back, past `expected_return_at`). The pass list takes `status=returned` and `overdue=true`. Once a released pass is past `expected_return_at` the office gets `GATE_PASS_OVERDUE` once (Staff app only). Board and report counts of released passes include returned ones.
+
 ## AO office: wings
 
 A school is split into **wings** (for example Pre-primary LKG–UKG, Primary 1–5, Secondary 6–10, Higher Secondary 11–12). A wing is a grade range (`-1` LKG, `0` UKG, `1` to `12`) or an exact list of classes (`class_ids`, for a school with two boards). A class can be in one wing only (`409 WING_OVERLAP`).
@@ -1607,6 +1609,8 @@ Error codes: `HOSTEL_NOT_FOUND`, `HOSTEL_BLOCK_NOT_FOUND`, `HOSTEL_FLOOR_NOT_FOU
 
 `GET /admin/hostel/rooms/:id` returns each bed with `occupant` (`admission_id`, `student_id`, `student_name`, `class_section`, `from_date`) or `null`.
 
+**Warden gender.** A boys hostel takes a male warden, a girls hostel a female warden, a mixed hostel anyone (gender from the staff record). Checked when a hostel sets `warden_user_id`, a block sets `incharge_user_id`, or the hostel `gender` changes while a warden is set: `400 HOSTEL_WARDEN_GENDER_MISMATCH` with the field in `errors` ("A male warden cannot be assigned to a girls hostel"). The warden picker uses `GET /admin/users?role=WARDEN&gender=male|female`; each user row now has `gender` (from the staff record, `null` for non-staff).
+
 ### Applications, admission, beds and checkout
 
 Flow: application (`pending` → `approved` / `waitlisted` / `rejected` / `cancelled`) → admission (`admission_no` `HST-2026-0001`, optional straight into a bed) → allocation, transfer, swap or vacate → checkout (clearance checklist) → `checked_out`. An application is optional; an approved one is filled by sending `application_id` when admitting.
@@ -1628,6 +1632,7 @@ Flow: application (`pending` → `approved` / `waitlisted` / `rejected` / `cance
 | `GET /admin/hostel/checkouts`, `GET .../checkouts/:id`                                                   | With `items` and `pending_items`                                                                                                                    |
 | `PATCH /admin/hostel/checkouts/:id/items/:code` `{ status, amount?, note? }`                             | `cleared`, `waived` or back to `pending`                                                                                                            |
 | `POST /admin/hostel/checkouts/:id/complete` / `cancel`                                                   | Complete only when nothing is pending: frees the bed, admission becomes `checked_out`                                                               |
+| `GET /admin/hostel/students?search=` | Admit picker (`hostel.allocate`, up to 20): one row per student; `hostel_admission_id` is set when already in the hostel (show "Already in hostel"), plus `application_id`, `application_status` |
 | `GET /admin/hostel/students/:studentId`                                                                  | Hostel tab of the student profile: `current` and `history`                                                                                          |
 | `GET /admin/hostel/audit-log`                                                                            | Who did what (filters `entity`, `student_id`, `from`, `to`)                                                                                         |
 
@@ -1657,6 +1662,7 @@ For `WARDEN` and `ASSISTANT_WARDEN`. Same services and shapes as the admin calls
 | `GET/POST /mobile/teacher/hostel/leaves`, `GET .../leaves/:id`, `POST .../leaves/:id/{approve\|reject\|cancel}`                                 | Leave and outing                                                  |
 | `POST /mobile/teacher/hostel/passes/check`, `POST .../passes/:id/{out\|in}`                                                                     | Hostel gate                                                       |
 | `GET/POST /mobile/teacher/hostel/visits`, `POST .../visits/:id/out`, `GET .../visitors/lookup`, `GET .../students/:studentId/approved-visitors` | Visitors                                                          |
+| `GET/POST /mobile/teacher/hostel/blocklist`, `DELETE .../blocklist/:id` | Blocked members (`hostel.visitor` to view, `hostel.manage` to add or remove; `409 HOSTEL_ALREADY_BLOCKED`) |
 
 ### Roll call, leave, hostel passes and visitors
 
@@ -1771,10 +1777,10 @@ Every call below exists under `/admin/hostel/...` (admin web) and, unless marked
 | `GET health` (filters `status`, `kind`, `admission_id`, `in_sick_bay`), `GET health/:id`                                                              | Health log                                               |
 | `POST health` `{ admission_id, kind, symptoms, temperature?, action_taken?, doctor_name?, hospital_visit?, sick_bay?, notify_parent (default true) }` | Record; parents get `HOSTEL_HEALTH` (push, SMS fallback) |
 | `PATCH health/:id`, `POST health/:id/discharge`, `POST health/:id/close`                                                                              | Update, leave the sick bay, close                        |
-| `GET/POST medications`, `POST medications/:id/stop`                                                                                                   | Medication plans (`times` as `HH:mm`)                    |
+| `GET/POST medications`, `POST medications/:id/stop`                                                                                                   | Medication plans (`times` as `HH:mm`); add and stop are office only, the Staff app gets `403 HOSTEL_MEDICATION_ADMIN_ONLY`                    |
 | `GET medications/due?hostel_id&date`, `POST medications/:id/doses` `{ dose_date, dose_time, status given\|missed\|refused, note? }`                   | Medication round                                         |
 
-Students in the sick bay are suggested `sick` in today's roll call.
+Each recorded dose sends `HOSTEL_MEDICATION_DOSE` (`student_name`, `medicine`, `status`, `time`, `date`) to the parents and to ADMIN and PRINCIPAL. Students in the sick bay are suggested `sick` in today's roll call.
 
 **Laundry** (`hostel.laundry`): `GET laundry`, `GET laundry/missing`, `GET laundry/:id`, `POST laundry` `{ hostel_id, collected_on?, vendor_name?, items: [{ admission_id, items_given }] }` (`HLB-2026-0001`), `PUT laundry/:id/items`, `POST laundry/:id/sent`, `POST laundry/:id/returned` `{ items: [{ admission_id, items_returned, missing_note? }] }` (residents left out got everything back), `POST laundry/:id/close`.
 
@@ -1794,9 +1800,9 @@ Students in the sick bay are suggested `sick` in today's roll call.
 
 | Call                                                                                                                                       | Purpose                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `GET/POST study/schedules`, `PATCH/DELETE study/schedules/:id`                                                                             | Study sessions for a hostel, block or hall, by weekday                                           |
+| `GET/POST study/schedules`, `PATCH/DELETE study/schedules/:id`                                                                             | Study sessions for a hostel, block or hall, by weekday (Staff app `POST`/`PATCH` need `hostel.study_hall`; no delete)                                           |
 | `GET study/today`, `GET study/sheet?schedule_id&date`, `POST study/mark`                                                                   | Study attendance (`present`, `absent`, `late`, `excused`; students away are suggested `excused`) |
-| `GET study/report` (admin), `GET admissions/:id/study` (Staff app: `study/residents/:id`)                                                  | Attendance percent per resident, one resident's history                                          |
+| `GET study/report` (admin), `GET admissions/:id/study` (Staff app: `study/residents/:id`)                                                  | Attendance percent per resident (default sort `class`: class, section, name ascending; also `name`, `percent`, `absent`, `sessions`; rows carry `class_name`, `section_name`), one resident's history                                          |
 | `GET/POST study/halls`, `PATCH/DELETE study/halls/:id`, `GET study/halls/:id/seats`                                                        | Halls; capacity creates seats `S1..Sn`                                                           |
 | `POST study/halls/:id/allocate` `{ seat_id, admission_id }`, `POST study/seat-allocations/:id/release`, `POST study/halls/:id/auto-assign` | Seats (auto-assign is admin only)                                                                |
 

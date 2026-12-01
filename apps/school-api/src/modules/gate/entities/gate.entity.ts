@@ -1,7 +1,15 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 import { SchoolScopedEntity } from '@app/common';
 
-export const PASS_STATUSES = ['pending', 'approved', 'rejected', 'cancelled', 'released', 'expired'] as const;
+export const PASS_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'cancelled',
+  'released',
+  'returned',
+  'expired',
+] as const;
 export type PassStatus = (typeof PASS_STATUSES)[number];
 
 export const PASS_SOURCES = ['parent', 'staff', 'office', 'gate'] as const;
@@ -53,6 +61,8 @@ export const GATE_EVENT_KINDS = [
   'pass_checked',
   'check_failed',
   'released',
+  'returned',
+  'pass_overdue',
   'visitor_registered',
   'visitor_invited',
   'visitor_allowed',
@@ -219,6 +229,21 @@ export class GatePass extends SchoolScopedEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   office_escalated_at: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  expected_return_at: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  returned_at: Date | null;
+
+  @Column({ type: 'int', nullable: true })
+  returned_by: number | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  return_note: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  overdue_alerted_at: Date | null;
 }
 
 @Entity('authorised_pickups')

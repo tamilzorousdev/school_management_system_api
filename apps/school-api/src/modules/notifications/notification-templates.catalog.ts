@@ -91,6 +91,8 @@ export const TEMPLATES = {
   GATE_NO_ANSWER: 'GATE_NO_ANSWER',
   GATE_MANUAL_RELEASE: 'GATE_MANUAL_RELEASE',
   GATE_BLOCKED_PERSON: 'GATE_BLOCKED_PERSON',
+  GATE_PASS_RETURNED: 'GATE_PASS_RETURNED',
+  GATE_PASS_OVERDUE: 'GATE_PASS_OVERDUE',
   VISITOR_WAITING: 'VISITOR_WAITING',
   VISITOR_ANSWERED: 'VISITOR_ANSWERED',
   VISITOR_ARRIVED: 'VISITOR_ARRIVED',
@@ -2845,6 +2847,44 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
       ta: {
         title: 'தடைசெய்யப்பட்ட நபர் வாயிலில்',
         body: 'தடைப் பட்டியலில் உள்ள {{person}} ({{mobile}}) வாயிலுக்கு வந்தார்: {{purpose}}. அனுமதிக்கப்படவில்லை.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.GATE_PASS_RETURNED,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: '{{student}} is back in school',
+        body: '{{student}} came back to school at {{time}} (gate pass {{pass_no}}).{{note}}',
+        sms_body: null,
+      },
+      ta: {
+        title: '{{student}} பள்ளிக்குத் திரும்பினார்',
+        body: '{{student}} {{time}} மணிக்கு பள்ளிக்குத் திரும்பினார் (வாயில் அனுமதி {{pass_no}}).{{note}}',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.GATE_PASS_OVERDUE,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: true,
+    text: {
+      en: {
+        title: 'Not back yet: {{student}}',
+        body: '{{student}} {{class_section}} left on gate pass {{pass_no}} and was expected back by {{expected}}. Not back yet.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'இன்னும் திரும்பவில்லை: {{student}}',
+        body: '{{student}} {{class_section}} வாயில் அனுமதி {{pass_no}} மூலம் வெளியே சென்றார்; {{expected}} க்குள் திரும்ப வேண்டும். இன்னும் திரும்பவில்லை.',
         sms_body: null,
       },
     },

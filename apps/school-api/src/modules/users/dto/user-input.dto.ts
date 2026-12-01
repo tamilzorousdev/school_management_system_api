@@ -93,6 +93,14 @@ export class UserQueryDto extends ListQueryDto {
   @IsOptional()
   @IsIn(LANGUAGES)
   language?: Language;
+
+  @ApiPropertyOptional({
+    enum: ['male', 'female'],
+    description: 'Only staff users with this gender on their staff record',
+  })
+  @IsOptional()
+  @IsIn(['male', 'female'])
+  gender?: 'male' | 'female';
 }
 
 export class UpdateMeDto {

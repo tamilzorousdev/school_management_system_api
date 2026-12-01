@@ -109,7 +109,7 @@ export function passVerdict(
   graceMinutes: number,
   absentToday: boolean,
 ): PassVerdict {
-  if (pass.status === 'released') return 'used';
+  if (pass.status === 'released' || pass.status === 'returned') return 'used';
   if (pass.status === 'rejected') return 'rejected';
   if (pass.status === 'cancelled') return 'cancelled';
   if (pass.status === 'expired') return 'expired';
@@ -168,4 +168,20 @@ export function serialNo(prefix: string, year: number, count: number): string {
 export function codeLocked(tries: number[], now: number): boolean {
   const recent = tries.filter((at) => now - at < CODE_LOCK_MINUTES * 60000);
   return recent.length >= MAX_CODE_TRIES;
+}
+
+export function isPassOverdue(
+  pass: { status: PassStatus; returned_at: Date | null; expected_return_at: Date | null },
+  now: Date,
+): boolean {
+  return (
+    pass.status === 'released' &&
+    !pass.returned_at &&
+    pass.expected_return_at !== null &&
+    pass.expected_return_at.getTime() < now.getTime()
+  );
+}
+
+export function returnAfterStart(expectedLocal: string, passDate: string, fromTime: string): boolean {
+  return expectedLocal.slice(0, 16) > `${passDate}T${fromTime}`;
 }

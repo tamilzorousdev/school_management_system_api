@@ -19,6 +19,7 @@ export const HOSTEL_TEMPLATES = {
   HOSTEL_COMPLAINT_NEW: 'HOSTEL_COMPLAINT_NEW',
   HOSTEL_TICKET_ASSIGNED: 'HOSTEL_TICKET_ASSIGNED',
   HOSTEL_HEALTH: 'HOSTEL_HEALTH',
+  HOSTEL_MEDICATION_DOSE: 'HOSTEL_MEDICATION_DOSE',
   HOSTEL_DUTY_ASSIGNED: 'HOSTEL_DUTY_ASSIGNED',
   HOSTEL_SWAP_REQUEST: 'HOSTEL_SWAP_REQUEST',
   HOSTEL_SOS: 'HOSTEL_SOS',
@@ -384,6 +385,25 @@ export const HOSTEL_TEMPLATE_CATALOG: TemplateDefinition[] = [
         body: '{{hostel}} விடுதியில் {{student}}: {{what}}. {{action}} விவரங்களுக்கு காப்பாளரை {{warden_phone}} எண்ணில் அழைக்கவும்.',
         sms_body:
           'அன்புள்ள பெற்றோரே, விடுதியில் {{student}} உடல்நலத் தகவல்: {{what}}. காப்பாளரை {{warden_phone}} எண்ணில் அழைக்கவும். -TAMILZOROUS',
+      },
+    },
+  },
+  {
+    code: HOSTEL_TEMPLATES.HOSTEL_MEDICATION_DOSE,
+    category: 'hostel',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Medicine {{status}}: {{student_name}}',
+        body: '{{student_name}}: {{medicine}} dose of {{time}} on {{date}} was {{status}}.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'மருந்து {{status}}: {{student_name}}',
+        body: '{{student_name}}: {{date}} அன்று {{time}} மணி {{medicine}} மருந்து நிலை: {{status}}.',
+        sms_body: null,
       },
     },
   },

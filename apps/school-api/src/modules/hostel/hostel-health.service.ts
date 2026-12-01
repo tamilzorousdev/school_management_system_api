@@ -3,6 +3,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { AppException, AuthUser, Paginated, paginate } from '@app/common';
 import { appConfig, AppConfig } from '../../config/configuration';
 import { todayIn } from '../../shared/dates';
+import { ROLES } from '../access/access.catalog';
 import { HOSTEL_TEMPLATES } from '../notifications/hostel-templates.catalog';
 import {
   DoseDto,
@@ -408,7 +409,27 @@ export class HostelHealthService {
        FROM hostel_medication_doses d LEFT JOIN users u ON u.id = d.given_by WHERE d.id = $1`,
       [doseId],
     );
+    await this.tellDose(schoolId, medication, dto);
     return dose;
+  }
+
+  private async tellDose(schoolId: number, medication: HostelMedication, dto: DoseInputDto): Promise<void> {
+    const resident = await this.notify.resident(medication.admission_id).catch(() => null);
+    const data = {
+      student_name: resident?.student ?? '',
+      medicine: medication.medicine,
+      status: dto.status,
+      time: dto.dose_time,
+      date: dto.dose_date,
+      medication_id: String(medication.id),
+    };
+    await this.notify.tellParents(medication.admission_id, HOSTEL_TEMPLATES.HOSTEL_MEDICATION_DOSE, data);
+    await this.notify.tellRoles(
+      schoolId,
+      [ROLES.ADMIN, ROLES.PRINCIPAL],
+      HOSTEL_TEMPLATES.HOSTEL_MEDICATION_DOSE,
+      data,
+    );
   }
 
   private async lockLog(manager: EntityManager, schoolId: number, id: number): Promise<HostelHealthLog> {

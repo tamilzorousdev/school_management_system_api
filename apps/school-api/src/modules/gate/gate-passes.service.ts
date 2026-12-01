@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
-import { AppException, AuthUser, listQuery, Paginated } from '@app/common';
+import { AppException, AuthUser, listQuery, Paginated, toZonedIso } from '@app/common';
 import { yearClause } from '../../shared/year-context';
 import { inWings, wingClause } from '../../shared/wing-context';
 import { PERMISSIONS, ROLES } from '../access/access.catalog';
@@ -23,6 +23,7 @@ import {
   PassRequestDto,
   PickupInputDto,
   ReleaseDto,
+  ReturnDto,
   StaffPassDto,
   UpdateAuthorisedPickupDto,
 } from './dto/gate.dto';
@@ -34,6 +35,7 @@ import {
   collectorError,
   PASS_VERDICT_TEXT,
   passVerdict,
+  returnAfterStart,
   toMinutes,
   VISIT_VERDICT_TEXT,
   visitVerdict,
@@ -95,6 +97,10 @@ export class GatePassesService {
     if (query.to) qb.andWhere('p.pass_date <= :to', { to: query.to });
     if (query.status) qb.andWhere('p.status = :status', { status: query.status });
     if (query.source) qb.andWhere('p.source = :source', { source: query.source });
+    if (query.overdue !== undefined) {
+      const overdue = `(p.status = 'released' AND p.returned_at IS NULL AND p.expected_return_at < now())`;
+      qb.andWhere(query.overdue ? overdue : `NOT ${overdue}`);
+    }
     if (query.method) qb.andWhere('p.release_method = :method', { method: query.method });
     if (query.emergency !== undefined) qb.andWhere('p.is_emergency = :emergency', { emergency: query.emergency });
     if (query.class_id) qb.andWhere('e.class_id = :classId', { classId: query.class_id });
@@ -431,6 +437,42 @@ export class GatePassesService {
     return view;
   }
 
+  async markReturned(schoolId: number, id: number, dto: ReturnDto, actor: AuthUser): Promise<GatePassDto> {
+    const pass = await this.find(schoolId, id);
+    if (!inWings(await this.classOf(schoolId, pass.student_id)))
+      throw AppException.notFound('Gate pass not found', 'GATE_PASS_NOT_FOUND');
+    const notReleased = () =>
+      AppException.conflict('Only a released pass can be marked as returned', 'GATE_PASS_NOT_RELEASED');
+    if (pass.status !== 'released') throw notReleased();
+    const note = dto.note ?? null;
+    const updated = await this.passes
+      .createQueryBuilder()
+      .update()
+      .set({ status: 'returned', returned_at: new Date(), returned_by: actor.id, return_note: note })
+      .where('id = :id AND status = :released', { id, released: 'released' })
+      .execute();
+    if (!updated.affected) throw notReleased();
+    const view = await this.get(schoolId, id, false);
+    await this.core.log(
+      schoolId,
+      'returned',
+      { pass_id: id, student_id: pass.student_id },
+      actor.id,
+      `${pass.pass_no} · ${view.student.name}${note ? ` · ${note}` : ''}`,
+    );
+    const data = {
+      student: view.student.name,
+      class_section: view.student.class_section ?? '',
+      time: this.core.nowTime(),
+      pass_no: pass.pass_no,
+      note: note ? ` Note: ${note}` : '',
+      pass_id: id,
+    };
+    await this.core.notify('GATE_PASS_RETURNED', { user_ids: await this.core.parentUsers(pass.student_id) }, data);
+    await this.core.notify('GATE_PASS_RETURNED', { roles: OFFICE_ROLES, school_id: schoolId }, data);
+    return view;
+  }
+
   async emergency(schoolId: number, dto: EmergencyDto, actor: AuthUser): Promise<GatePassDto> {
     const student = (await this.core.students(schoolId, [dto.student_id])).get(dto.student_id);
     if (!student) throw AppException.notFound('Student not found', 'STUDENT_NOT_FOUND');
@@ -731,6 +773,7 @@ export class GatePassesService {
         [this.core.timeZone],
       )
       .then((result: unknown[]) => (Array.isArray(result[0]) ? (result[0] as never) : (result as never)));
+    await this.alertOverdue();
     for (const row of expired) {
       await this.core.log(
         Number(row.school_id),
@@ -811,6 +854,42 @@ export class GatePassesService {
     }
   }
 
+  private async alertOverdue(): Promise<void> {
+    const rows: { id: number; school_id: number; student_id: number; pass_no: string; expected_return_at: Date }[] =
+      await this.dataSource
+        .query(
+          `UPDATE gate_passes SET overdue_alerted_at = now()
+           WHERE status = 'released' AND returned_at IS NULL AND overdue_alerted_at IS NULL AND deleted_at IS NULL
+             AND expected_return_at IS NOT NULL AND expected_return_at < now()
+           RETURNING id, school_id, student_id, pass_no, expected_return_at`,
+        )
+        .then((result: unknown[]) => (Array.isArray(result[0]) ? (result[0] as never) : (result as never)));
+    for (const row of rows) {
+      const schoolId = Number(row.school_id);
+      const studentId = Number(row.student_id);
+      const expected = toZonedIso(new Date(row.expected_return_at), this.core.timeZone);
+      await this.core.log(
+        schoolId,
+        'pass_overdue',
+        { pass_id: Number(row.id), student_id: studentId },
+        null,
+        row.pass_no,
+      );
+      const student = (await this.core.students(schoolId, [studentId])).get(studentId);
+      await this.core.notify(
+        'GATE_PASS_OVERDUE',
+        { roles: OFFICE_ROLES, school_id: schoolId },
+        {
+          student: student?.name ?? '',
+          class_section: student?.class_section ? `(${student.class_section})` : '',
+          pass_no: row.pass_no,
+          expected: `${expected.slice(0, 10)} ${expected.slice(11, 16)}`,
+          pass_id: Number(row.id),
+        },
+      );
+    }
+  }
+
   private async classOf(schoolId: number, studentId: number): Promise<number | null> {
     return (await this.core.students(schoolId, [studentId])).get(studentId)?.class_id ?? null;
   }
@@ -834,6 +913,13 @@ export class GatePassesService {
     if (toMinutes(until) <= toMinutes(dto.from_time)) {
       errors.push({ field: 'until_time', message: 'until_time must be after from_time' });
     }
+    const expectedReturn = dto.expected_return_at ? new Date(dto.expected_return_at) : null;
+    if (
+      expectedReturn &&
+      !returnAfterStart(toZonedIso(expectedReturn, this.core.timeZone), dto.pass_date, dto.from_time)
+    ) {
+      errors.push({ field: 'expected_return_at', message: 'expected_return_at must be after the pass starts' });
+    }
     if (errors.length) throw AppException.validation(errors);
     const passType = dto.pass_type ?? 'pickup';
     const collectorMessage = collectorError(passType, Boolean(dto.pickup));
@@ -850,6 +936,7 @@ export class GatePassesService {
         pass_date: dto.pass_date,
         from_time: dto.from_time,
         until_time: until,
+        expected_return_at: expectedReturn,
         reason: dto.reason,
         pass_type: passType,
         ...pickup,

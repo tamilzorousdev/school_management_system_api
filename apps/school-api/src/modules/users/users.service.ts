@@ -8,7 +8,7 @@ import { APP_SECTIONS, AppSection } from '../access/entities/role.entity';
 import { UserSession } from '../auth/entities/user-session.entity';
 import { FilesService } from '../files/files.service';
 import { CreateUserDto, UpdateMeDto, UpdateUserDto, UserQueryDto } from './dto/user-input.dto';
-import { UserInsightsDto, UserListItemDto, UserProfileDto } from './dto/user-response.dto';
+import { UserInsightsDto, UserListRowDto, UserProfileDto } from './dto/user-response.dto';
 import { UserDevice } from './entities/user-device.entity';
 import { UserRole } from './entities/user-role.entity';
 import { User } from './entities/user.entity';
@@ -43,7 +43,7 @@ export class UsersService {
     return this.profile(userId);
   }
 
-  async list(query: UserQueryDto, actor: AuthUser): Promise<Paginated<UserListItemDto>> {
+  async list(query: UserQueryDto, actor: AuthUser): Promise<Paginated<UserListRowDto>> {
     const qb = this.scoped(actor)
       .leftJoinAndSelect('u.user_roles', 'user_role')
       .leftJoinAndSelect('user_role.role', 'role');
@@ -54,13 +54,35 @@ export class UsersService {
     }
     if (query.role) qb.andWhere(this.hasRole('r_filter.code = :role'), { role: query.role });
     if (query.app) qb.andWhere(this.hasRole('r_filter.app = :app'), { app: query.app });
+    if (query.gender) {
+      qb.andWhere(
+        'EXISTS (SELECT 1 FROM staff st_filter WHERE st_filter.user_id = u.id AND st_filter.deleted_at IS NULL AND st_filter.gender = :gender)',
+        { gender: query.gender },
+      );
+    }
 
     const page = await listQuery(qb, query, {
       searchable: ['u.name', 'u.mobile', 'u.email'],
       sortable: { created_at: 'u.created_at', name: 'u.name', last_login_at: 'u.last_login_at' },
       defaultSort: 'created_at',
     });
-    return { ...page, items: page.items.map((user) => toUserListItem(this.access.describe(user))) };
+    const genders = await this.staffGenders(page.items.map((user) => user.id));
+    return {
+      ...page,
+      items: page.items.map((user) => ({
+        ...toUserListItem(this.access.describe(user)),
+        gender: genders.get(user.id) ?? null,
+      })),
+    };
+  }
+
+  private async staffGenders(userIds: number[]): Promise<Map<number, UserListRowDto['gender']>> {
+    if (!userIds.length) return new Map();
+    const rows: { user_id: number; gender: UserListRowDto['gender'] }[] = await this.dataSource.query(
+      `SELECT user_id, gender FROM staff WHERE user_id = ANY($1) AND deleted_at IS NULL`,
+      [userIds],
+    );
+    return new Map(rows.map((row) => [Number(row.user_id), row.gender]));
   }
 
   async insights(actor: AuthUser): Promise<UserInsightsDto> {
