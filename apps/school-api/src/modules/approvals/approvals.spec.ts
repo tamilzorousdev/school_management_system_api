@@ -8,7 +8,7 @@ import { GatePassesService } from '../gate/gate-passes.service';
 import { StockService } from '../inventory/stock.service';
 import { QuizzesService } from '../quizzes/quizzes.service';
 import { StaffLeaveService } from '../staff-leave/staff-leave.service';
-import { allowedKinds, canApprove, countSql, listSql, SQL_KINDS } from './approvals.logic';
+import { allowedKinds, canApprove, countSql, listSql, readableDate, SQL_KINDS } from './approvals.logic';
 import { ApprovalsService } from './approvals.service';
 
 const principal: AuthUser = {
@@ -46,6 +46,12 @@ describe('approval kinds', () => {
     expect(canApprove(ao.permissions, 'diary')).toBe(true);
     expect(canApprove(ao.permissions, 'quiz')).toBe(false);
     expect(canApprove(principal.permissions, 'salary')).toBe(false);
+  });
+
+  it('writes dates the way people read them', () => {
+    expect(readableDate('2026-12-08')).toBe('8 Dec 2026');
+    expect(readableDate('2027-01-31T00:00:00.000Z')).toBe('31 Jan 2027');
+    expect(readableDate('soon')).toBe('soon');
   });
 
   it('scopes every query to the school, live rows and the pending status', () => {
@@ -127,7 +133,7 @@ describe('ApprovalsService', () => {
       id: 9,
       kind: 'staff_leave',
       title: 'Casual leave: 2 days',
-      subtitle: '2026-12-04 to 2026-12-05 · Family function',
+      subtitle: '4 Dec 2026 to 5 Dec 2026 · Family function',
       requested_by: { id: 31, name: 'Priya' },
       status: 'pending_principal',
     });

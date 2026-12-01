@@ -89,6 +89,14 @@ export const SQL_KINDS: Record<Exclude<ApprovalKind, 'staff_leave' | 'gate_pass'
   },
 };
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function readableDate(date: string): string {
+  const [year, month, day] = date.slice(0, 10).split('-').map(Number);
+  if (!year || !month || !day) return date;
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
 export function countSql(kind: SqlKind): string {
   return `SELECT COUNT(*)::int AS count FROM ${kind.table} x
     WHERE x.school_id = $1 AND x.deleted_at IS NULL AND ${kind.pending}`;

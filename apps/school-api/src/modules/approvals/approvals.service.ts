@@ -10,7 +10,7 @@ import { QuizzesService } from '../quizzes/quizzes.service';
 import { StaffLeaveService } from '../staff-leave/staff-leave.service';
 import { GatePassDto } from '../gate/dto/gate.dto';
 import { StaffLeaveDto } from '../staff-leave/dto/staff-leave.dto';
-import { allowedKinds, ApprovalKind, canApprove, countSql, listSql, SQL_KINDS } from './approvals.logic';
+import { allowedKinds, ApprovalKind, canApprove, countSql, listSql, readableDate, SQL_KINDS } from './approvals.logic';
 import { ApprovalItemDto, ApprovalsSummaryDto } from './dto/approvals.dto';
 
 export interface ApprovalDecision {
@@ -169,8 +169,8 @@ function fromLeave(leave: StaffLeaveDto): ApprovalItemDto {
     title: `${leave.leave_type?.name ?? 'Leave'}: ${days} ${days === 1 ? 'day' : 'days'}`,
     subtitle:
       leave.from_date === leave.to_date
-        ? `${leave.from_date} · ${leave.reason}`
-        : `${leave.from_date} to ${leave.to_date} · ${leave.reason}`,
+        ? `${readableDate(leave.from_date)} · ${leave.reason}`
+        : `${readableDate(leave.from_date)} to ${readableDate(leave.to_date)} · ${leave.reason}`,
     requested_by: leave.staff ? { id: leave.staff.id, name: leave.staff.name } : null,
     requested_at: leave.created_at,
     amount: null,
@@ -184,7 +184,7 @@ function fromPass(pass: GatePassDto): ApprovalItemDto {
     id: pass.id,
     kind: 'gate_pass',
     title: `${pass.is_emergency ? 'Emergency · ' : ''}${pass.student?.name ?? 'Student'}${section}`,
-    subtitle: `${pass.pass_date} ${pass.from_time} · ${pass.reason}`,
+    subtitle: `${readableDate(pass.pass_date)} ${pass.from_time} · ${pass.reason}`,
     requested_by: pass.requested_by ? { id: pass.requested_by.id, name: pass.requested_by.name } : null,
     requested_at: (pass as { created_at?: Date }).created_at ?? new Date(`${pass.pass_date}T00:00:00+05:30`),
     amount: null,
