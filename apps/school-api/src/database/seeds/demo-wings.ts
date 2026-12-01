@@ -18,6 +18,7 @@ const AO_WINGS: Record<string, string[]> = {
   '9000000022': ['Primary', 'Secondary'],
   '9000000023': ['Higher Secondary'],
   '9000000024': ['Secondary'],
+  '9000000027': ['Primary'],
 };
 
 export async function seedDemoWings(manager: EntityManager, school: School): Promise<void> {

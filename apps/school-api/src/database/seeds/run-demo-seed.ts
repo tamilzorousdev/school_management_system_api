@@ -4,6 +4,7 @@ import { DEMO_PLATFORM_USERS, DEMO_SCHOOL, DEMO_SCHOOL_USERS } from './demo.data
 import { seedDemoAcademics } from './demo-academics';
 import { seedDemoAchievements } from './demo-achievements';
 import { seedDemoBusPasses, seedDemoRouteFees } from './demo-bus-passes';
+import { seedDemoBusHistory } from './demo-bus-history';
 import { seedDemoDay4 } from './demo-day4';
 import { seedDemoDay5 } from './demo-day5';
 import { seedDemoDiary } from './demo-diary';
@@ -16,6 +17,7 @@ import { seedDemoLibrary } from './demo-library';
 import { seedDemoFinal } from './demo-final';
 import { seedDriverParents } from './demo-driver-parents';
 import { seedDemoFleet, seedDriverProfiles } from './demo-fleet';
+import { seedDemoCanteen } from './demo-canteen';
 import { seedDemoCrewAssets, seedDemoInventory } from './demo-inventory';
 import { seedDemoDriverRatings } from './demo-driver-ratings';
 import { seedDemoGate } from './demo-gate';
@@ -69,6 +71,7 @@ runSeed('Demo seed', async (manager) => {
   await seedDriverParents(manager, school);
   await seedDemoDriverRatings(manager, school);
   await seedDemoBusPasses(manager, school);
+  await seedDemoBusHistory(manager, school);
   await seedDemoLibrary(manager, school);
   await seedDemoMaintenance(manager, school);
   await seedDemoDiary(manager, school);
@@ -78,6 +81,7 @@ runSeed('Demo seed', async (manager) => {
   await seedDemoAppraisals(manager, school);
   await seedDemoWings(manager, school);
   await seedDemoAlumni(manager, school);
+  await seedDemoCanteen(manager, school);
   await seedDemoHostel(manager, school);
   await seedDemoIdentity(manager, school);
 });

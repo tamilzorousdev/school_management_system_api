@@ -4,6 +4,7 @@ import {
   checklistSummary,
   clockIn,
   missedTheBus,
+  pageOf,
   riderStatus,
   routeRefusal,
   tripFlag,
@@ -150,5 +151,19 @@ describe('not at stop', () => {
     expect(riderStatus({ ...missed, boarded: true })).toBe('on_bus');
     expect(tripFlag(missed, true)).toBe('not_boarded');
     expect(checklistSummary([missed], false).not_at_stop).toBe(1);
+  });
+});
+
+describe('pageOf', () => {
+  const days = ['d1', 'd2', 'd3', 'd4', 'd5'];
+
+  it('returns the requested page of a filtered list', () => {
+    expect(pageOf(days, 1, 2)).toEqual(['d1', 'd2']);
+    expect(pageOf(days, 3, 2)).toEqual(['d5']);
+  });
+
+  it('returns nothing past the last page', () => {
+    expect(pageOf(days, 4, 2)).toEqual([]);
+    expect(pageOf([], 1, 20)).toEqual([]);
   });
 });

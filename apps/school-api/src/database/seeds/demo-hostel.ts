@@ -70,6 +70,8 @@ import {
   slaDueAt,
 } from '../../modules/hostel/hostel.logic';
 import { School } from '../../modules/schools/entities/school.entity';
+import { Guardian } from '../../modules/students/entities/guardian.entity';
+import { StudentGuardian } from '../../modules/students/entities/student-guardian.entity';
 import { SequencesService } from '../../modules/schools/sequences.service';
 import { todayIn } from '../../shared/dates';
 import { addDays } from '../../shared/school-days';
@@ -77,6 +79,13 @@ import { addDays } from '../../shared/school-days';
 const ZONE = process.env.APP_TIMEZONE ?? 'Asia/Kolkata';
 const WARDEN_MOBILE = '9000000019';
 const ASSISTANT_MOBILE = '9000000020';
+const PARENT_WARDEN_MOBILE = '9000000026';
+const COMBO_DUTY: [mobile: string, hostel: 'boys' | 'girls', shift: 'day' | 'night'][] = [
+  ['9000000025', 'boys', 'night'],
+  ['9000000026', 'girls', 'day'],
+  ['9000000027', 'boys', 'day'],
+  ['9000000028', 'girls', 'night'],
+];
 const ADMIN_MOBILE = '9876543210';
 const SHOWCASE_PARENTS = ['9000000005', '9000000006'];
 const RESIDENTS_PER_HOSTEL = 15;
@@ -291,6 +300,7 @@ export async function seedDemoHostel(manager: EntityManager, school: School): Pr
   const girlCount = Math.min(RESIDENTS_PER_HOSTEL, girls.length - 1);
   const boysIn = await admit(ctx, boysPlace, boys.slice(0, boyCount));
   const girlsIn = await admit(ctx, girlsPlace, girls.slice(0, girlCount));
+  await linkParentWarden(ctx, girlsIn);
   const applications = await seedApplications(ctx, boysPlace, girlsPlace, types, [
     boys[boyCount]!,
     girls[girlCount]!,
@@ -348,6 +358,29 @@ async function loadKids(manager: EntityManager, schoolId: number): Promise<Kid[]
       showcase: Boolean(row.showcase),
     }))
     .sort((a, b) => Number(b.showcase) - Number(a.showcase) || b.grade_level - a.grade_level || a.id - b.id);
+}
+
+async function linkParentWarden(ctx: Ctx, girls: Resident[]): Promise<void> {
+  const { manager, schoolId } = ctx;
+  const parent = await staffer(manager, PARENT_WARDEN_MOBILE, { id: null, name: '' });
+  const child = [...girls].reverse().find((kid) => !kid.showcase);
+  if (!parent.id || !child) return;
+  const guardian = await manager.save(
+    manager.create(Guardian, {
+      school_id: schoolId,
+      name: parent.name,
+      mobile: PARENT_WARDEN_MOBILE,
+      city: 'Chennai',
+      user_id: parent.id,
+    }),
+  );
+  await manager.insert(StudentGuardian, {
+    school_id: schoolId,
+    student_id: child.id,
+    guardian_id: guardian.id,
+    relation: 'mother',
+    is_primary: false,
+  });
 }
 
 async function staffer(manager: EntityManager, mobile: string, fallback: Staffer): Promise<Staffer> {
@@ -1354,6 +1387,25 @@ async function seedDuty(ctx: Ctx, boysPlace: Place, girlsPlace: Place): Promise<
       note: null,
       created_by: ctx.warden.id,
     });
+  }
+  for (const [mobile, hostel, shift] of COMBO_DUTY) {
+    const person = await staffer(manager, mobile, { id: null, name: '' });
+    if (!person.id) continue;
+    for (let offset = 0; offset <= 3; offset += 1) {
+      rows.push({
+        school_id: schoolId,
+        hostel_id: (hostel === 'boys' ? boysPlace : girlsPlace).hostel.id,
+        duty_date: addDays(today, offset),
+        shift_id: (shift === 'day' ? day : night)!.id,
+        user_id: person.id,
+        status: 'scheduled',
+        check_in_at: null,
+        check_out_at: null,
+        late_minutes: null,
+        note: null,
+        created_by: ctx.warden.id,
+      });
+    }
   }
   await manager.insert(HostelDutyRoster, rows);
   await manager.insert(
