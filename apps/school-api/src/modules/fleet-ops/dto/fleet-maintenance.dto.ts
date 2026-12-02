@@ -848,6 +848,30 @@ export class DriverProblemDto {
   @Min(0)
   @Max(MAX_ODOMETER)
   odometer_km?: number | null;
+
+  @ApiPropertyOptional({
+    example: false,
+    default: true,
+    description:
+      'Can the bus continue the trip? false also raises a breakdown incident (on the running trip, if any) and alerts the transport office',
+  })
+  @IsOptional()
+  @IsBoolean()
+  bus_can_continue?: boolean;
+
+  @ApiPropertyOptional({ example: 13.0849, description: 'Where the bus stopped, used when bus_can_continue is false' })
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @ApiPropertyOptional({ example: 80.2105 })
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
 }
 
 export class DriverFuelInputDto {

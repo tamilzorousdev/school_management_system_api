@@ -92,6 +92,9 @@ export class MaintenanceTicket extends SchoolScopedEntity {
   @Column({ type: 'boolean', default: false })
   off_road: boolean;
 
+  @Column({ type: 'int', nullable: true })
+  incident_id: number | null;
+
   @Column({ type: 'smallint', nullable: true })
   warranty_months: number | null;
 
