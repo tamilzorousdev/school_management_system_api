@@ -277,8 +277,10 @@ export class DriverStudentsService {
         today: {
           pickup: !ridesPickup ? 'not_riding' : pickupAway ? 'away' : 'coming',
           pickup_note: pickupAway?.note ?? null,
+          pickup_reason: pickupAway?.reason ?? null,
           drop: !ridesDrop ? 'not_riding' : dropAway ? 'away' : 'coming',
           drop_note: dropAway?.note ?? null,
+          drop_reason: dropAway?.reason ?? null,
           pickup_person: person ? { name: person.name, relation: person.relation, mobile: person.mobile } : null,
           early_leave: early
             ? {

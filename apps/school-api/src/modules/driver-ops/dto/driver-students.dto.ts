@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, MaxLength } from 'class-validator';
+import { AWAY_REASONS, AwayReason } from '../../../shared/student-away';
 import { RefDto } from '../../students/dto/student-response.dto';
 import { BUS_PASS_STATES, BusPassState } from '../../transport/bus-pass.logic';
 
@@ -201,11 +202,27 @@ class MyStudentTodayDto {
   @ApiProperty({ nullable: true, type: String, example: 'On leave' })
   pickup_note: string | null;
 
+  @ApiProperty({
+    enum: AWAY_REASONS,
+    nullable: true,
+    example: 'leave',
+    description: 'Why the student is away for the pickup; switch on this, not on pickup_note',
+  })
+  pickup_reason: AwayReason | null;
+
   @ApiProperty({ enum: ['coming', 'away', 'not_riding'] })
   drop: 'coming' | 'away' | 'not_riding';
 
   @ApiProperty({ nullable: true, type: String, example: 'Parent: not taking the bus' })
   drop_note: string | null;
+
+  @ApiProperty({
+    enum: AWAY_REASONS,
+    nullable: true,
+    example: 'no_bus',
+    description: 'Why the student is away for the drop; switch on this, not on drop_note',
+  })
+  drop_reason: AwayReason | null;
 
   @ApiProperty({ type: PickupPersonTodayDto, nullable: true, description: 'One-time pickup person for today' })
   pickup_person: PickupPersonTodayDto | null;
