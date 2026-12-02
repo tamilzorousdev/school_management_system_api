@@ -271,6 +271,31 @@ export const FINAL_CREW: FinalStaff[] = [
     prior: 1,
     degrees: [['SSLC', null, 2010]],
   },
+  {
+    mobile: '9000000019',
+    name: 'Senthil Nathan',
+    roles: [ROLES.WARDEN],
+    type: 'non_teaching',
+    designation: 'Hostel Warden',
+    department: 'Hostel',
+    gender: 'male',
+    joined: '2021-06-01',
+    prior: 8,
+    degrees: [['B.A.', 'Tamil', 2008]],
+    bank: ['Indian Bank', 'IDIB000A045', '6012346719'],
+  },
+  {
+    mobile: '9000000020',
+    name: 'Kavitha Ramesh',
+    roles: [ROLES.ASSISTANT_WARDEN],
+    type: 'non_teaching',
+    designation: 'Assistant Warden',
+    department: 'Hostel',
+    gender: 'female',
+    joined: '2023-06-01',
+    prior: 3,
+    degrees: [['B.Com.', null, 2015]],
+  },
 ];
 
 export const PRIMARY_SUBJECTS: [string, number][] = [

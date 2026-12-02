@@ -1389,7 +1389,10 @@ export class DriverStudentDto extends DriverStopStudentDto {
 }
 
 export class DriverStudentQueryDto {
-  @ApiPropertyOptional({ example: 'kavin', description: 'Name, admission number or parent mobile' })
+  @ApiPropertyOptional({
+    example: 'kavin',
+    description: 'Name, admission number, class, stop, parent name or mobile',
+  })
   @IsOptional()
   @Transform(trim)
   @IsString()

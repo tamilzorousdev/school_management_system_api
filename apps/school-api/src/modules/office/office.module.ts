@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ExamsModule } from '../exams/exams.module';
 import { GateModule } from '../gate/gate.module';
+import { MobileModule } from '../mobile/mobile.module';
 import { TransportModule } from '../transport/transport.module';
 import { OfficeActivityLog, SchoolWing, UserWing } from './entities/office.entity';
 import { OfficeMonitorService } from './office-monitor.service';
@@ -15,6 +16,7 @@ import { OfficeService } from './office.service';
     TypeOrmModule.forFeature([SchoolWing, UserWing, OfficeActivityLog]),
     ExamsModule,
     GateModule,
+    MobileModule,
     TransportModule,
   ],
   controllers: [AdminOfficeController, MobileOfficeController],

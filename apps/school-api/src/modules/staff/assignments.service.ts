@@ -377,6 +377,7 @@ export class AssignmentsService {
     if (!year) return [];
     const rows: {
       section_id: number;
+      class_id: number;
       class_name: string;
       section_name: string;
       room: string | null;
@@ -384,7 +385,7 @@ export class AssignmentsService {
       subjects: { id: number; name: string }[] | null;
       student_count: string;
     }[] = await this.dataSource.query(
-      `SELECT sec.id AS section_id, c.name AS class_name, sec.name AS section_name, sec.room,
+      `SELECT sec.id AS section_id, sec.class_id, c.name AS class_name, sec.name AS section_name, sec.room,
               (sec.class_teacher_user_id = $2) AS is_class_teacher,
               (SELECT json_agg(json_build_object('id', s.id, 'name', s.name) ORDER BY s.name)
                  FROM teacher_assignments ta JOIN subjects s ON s.id = ta.subject_id
@@ -400,6 +401,7 @@ export class AssignmentsService {
     );
     return rows.map((row) => ({
       section_id: Number(row.section_id),
+      class_id: Number(row.class_id),
       class_name: row.class_name,
       section_name: row.section_name,
       is_class_teacher: Boolean(row.is_class_teacher),

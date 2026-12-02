@@ -18,21 +18,41 @@ import { BusOptOut, BusPickupPerson, DriverDuty, TransportIncident } from './ent
 import { IncidentsService } from './incidents.service';
 import { OperationsService } from './operations.service';
 import { StudentsTodayService } from './students-today.service';
+import {
+  AdminTransportChangeRequestsController,
+  MobileParentChangeRequestsController,
+} from './transport-change-requests.controller';
+import { TransportChangeRequest } from './entities/transport-change-request.entity';
+import { TransportChangeRequestsService } from './transport-change-requests.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([DriverDuty, TransportIncident, BusOptOut, BusPickupPerson, TransportTrip]),
+    TypeOrmModule.forFeature([
+      DriverDuty,
+      TransportIncident,
+      BusOptOut,
+      BusPickupPerson,
+      TransportTrip,
+      TransportChangeRequest,
+    ]),
     CrewModule,
     MobileModule,
     TrackingModule,
     TransportModule,
     StudentLifecycleModule,
   ],
-  controllers: [MobileDriverOpsController, MobileParentBusRequestsController, AdminTransportOpsController],
+  controllers: [
+    MobileDriverOpsController,
+    MobileParentBusRequestsController,
+    AdminTransportOpsController,
+    MobileParentChangeRequestsController,
+    AdminTransportChangeRequestsController,
+  ],
   providers: [
     DriverDutyService,
     IncidentsService,
     BusRequestsService,
+    TransportChangeRequestsService,
     OperationsService,
     DriverStudentsService,
     StudentsTodayService,

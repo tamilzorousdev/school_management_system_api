@@ -30,6 +30,18 @@ describe('AccessService.describe', () => {
     expect(access.permissions).toEqual(PERMISSION_CATALOG.map((permission) => permission.code));
   });
 
+  it.each(['ACCOUNTANT', 'LIBRARIAN', 'STORE_KEEPER'])(
+    'lets %s open the office shell next to the admin web',
+    (code) => {
+      const access = service.describe(userWith(role(code, 'admin', 9)));
+      expect(access.apps).toEqual(['admin', 'office']);
+    },
+  );
+
+  it('does not give other admin roles the office app', () => {
+    expect(service.describe(userWith(role('CANTEEN_MANAGER', 'admin', 9))).apps).toEqual(['admin']);
+  });
+
   it('lists apps in a fixed order so a teacher who is also a parent sees both', () => {
     const access = service.describe(userWith(role('PARENT', 'parent', 7), role('TEACHER', 'staff', 6)));
     expect(access.apps).toEqual(['staff', 'parent']);

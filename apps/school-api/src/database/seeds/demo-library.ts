@@ -364,7 +364,7 @@ export async function seedDemoLibrary(manager: EntityManager, school: School): P
   }
 
   const current: { member: LibraryMember; dueOffset: number; reminders: string[] }[] = [];
-  const pool = studentMembers.slice(45);
+  const pool = studentMembers.length > 45 ? studentMembers.slice(45) : studentMembers;
   const pick = (index: number) => pool[index % pool.length]!;
   [12, 9, 6, 5].forEach((offset, index) => current.push({ member: pick(index), dueOffset: offset, reminders: [] }));
   [2, 1, 2].forEach((offset, index) =>

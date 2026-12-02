@@ -128,8 +128,11 @@ export function drawReportCard(doc: Pdf, data: ReportCardPdfData): void {
   // 7. Grading System Table
   const gradingBottom = gradingTable(doc, card, layout, summaryBottom);
 
-  // 8. Signatures & Verification Section
-  signatures(doc, data, layout, gradingBottom);
+  // 8. Overall Remarks
+  const remarksBottom = remarksBlock(doc, card, layout, gradingBottom);
+
+  // 9. Signatures & Verification Section
+  signatures(doc, data, layout, remarksBottom);
 
   // 9. Page Number (1 centered at bottom)
   doc
@@ -733,10 +736,41 @@ function gradingTable(doc: Pdf, card: ReportCardDto, layout: Layout, summaryBott
   return tableY + totalH;
 }
 
-function signatures(doc: Pdf, data: ReportCardPdfData, layout: Layout, gradingBottom: number): void {
+function remarksBlock(doc: Pdf, card: ReportCardDto, layout: Layout, gradingBottom: number): number {
+  const text = card.remarks?.trim();
+  if (!text) return gradingBottom;
+  const { left, width } = layout;
+  const y = gradingBottom + 10;
+  const label = card.teacher_remark ? 'Class Teacher Remarks' : 'Remarks';
+  const textWidth = width - 16;
+  doc.font('Helvetica').fontSize(8.5);
+  const bodyH = doc.heightOfString(text, { width: textWidth });
+  const boxH = Math.max(28, 18 + bodyH + 6);
+  doc.rect(left, y, width, boxH).lineWidth(0.8).strokeColor('#000000').stroke();
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(7.5)
+    .fillColor('#374151')
+    .text(label.toUpperCase(), left + 8, y + 5, { width: textWidth, lineBreak: false });
+  if (card.teacher_remark && card.remark_by?.name) {
+    doc
+      .font('Helvetica')
+      .fontSize(7)
+      .fillColor('#4b5563')
+      .text(`By ${card.remark_by.name}`, left + 8, y + 5, { width: textWidth, align: 'right', lineBreak: false });
+  }
+  doc
+    .font('Helvetica')
+    .fontSize(8.5)
+    .fillColor('#111827')
+    .text(text, left + 8, y + 16, { width: textWidth });
+  return y + boxH;
+}
+
+function signatures(doc: Pdf, data: ReportCardPdfData, layout: Layout, contentBottom: number): void {
   const { card, signature, seal, teacher_signature, parent_signature, teacher_caption, parent_caption } = data;
   const { left, width, pageHeight } = layout;
-  const sigY = Math.max(gradingBottom + 20, pageHeight - 110);
+  const sigY = Math.max(contentBottom + 16, pageHeight - 110);
   const boxWidth = 92;
   const boxHeight = 24;
 

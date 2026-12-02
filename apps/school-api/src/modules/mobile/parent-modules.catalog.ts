@@ -11,4 +11,5 @@ export const PARENT_MODULE_TAGS = {
   MODULE_10: 'Mobile · Parent · Module 10: Gallery',
   MODULE_11: 'Mobile · Parent · Module 11: Hostel',
   MODULE_12: 'Mobile · Parent · Module 12: Online Classes',
+  MODULE_13: 'Mobile · Parent · Module 13: Raise a Concern',
 } as const;

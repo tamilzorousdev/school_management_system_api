@@ -60,6 +60,27 @@ export function rsvpCounts(invited: number, responses: RsvpResponse[]): RsvpCoun
   };
 }
 
+export function staffRsvpRefusal(
+  event: EventTiming & { status: EventStatus; rsvp_required: boolean; invite_staff: boolean },
+  now: Date,
+  offset: string,
+): Refusal | null {
+  if (!event.invite_staff) return { code: 'EVENT_NOT_INVITED', message: 'Staff are not invited to this event' };
+  return rsvpRefusal(event, now, offset);
+}
+
+export function staffCounts(
+  event: { invite_staff: boolean },
+  invited: number,
+  responses: RsvpResponse[],
+): RsvpCounts | null {
+  return event.invite_staff ? rsvpCounts(invited, responses) : null;
+}
+
+export function mergeUserIds(...groups: number[][]): number[] {
+  return [...new Set(groups.flat())];
+}
+
 export function dayBeforeAt(event: Pick<EventTiming, 'event_date'>, offset: string): Date {
   const day = new Date(`${event.event_date}T${String(DAY_BEFORE_HOUR).padStart(2, '0')}:00:00${offset}`);
   return new Date(day.getTime() - 24 * HOUR_MS);

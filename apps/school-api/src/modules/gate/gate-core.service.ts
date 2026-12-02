@@ -20,7 +20,7 @@ import {
   VisitDto,
 } from './dto/gate.dto';
 import { GateEvent, GateEventKind, GatePass, GateSettings, GateVisit } from './entities/gate.entity';
-import { isLateFor, newCode, serialNo } from './gate.logic';
+import { isLateFor, isPassOverdue, newCode, serialNo } from './gate.logic';
 
 export const OFFICE_ROLES = [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.AO];
 
@@ -39,6 +39,8 @@ export const EVENT_LABELS: Record<GateEventKind, string> = {
   pass_checked: 'Pass checked at the gate',
   check_failed: 'Pass refused at the gate',
   released: 'Student released',
+  returned: 'Student back in school',
+  pass_overdue: 'Student not back by the expected time',
   visitor_registered: 'Visitor registered',
   visitor_invited: 'Visitor invited',
   visitor_allowed: 'Visitor allowed',
@@ -323,7 +325,7 @@ export class GateCoreService {
         schoolId,
         rows.map((row) => row.student_id),
       ),
-      this.people(rows.flatMap((row) => [row.requested_by, row.decided_by, row.released_by])),
+      this.people(rows.flatMap((row) => [row.requested_by, row.decided_by, row.released_by, row.returned_by])),
       this.peopleFor(
         schoolId,
         rows.map((row) => row.student_id),
@@ -335,6 +337,7 @@ export class GateCoreService {
       ...[...students.values()].map((row) => row.photo_file_id),
       ...persons.map((row) => row.photo_file_id),
     ]);
+    const now = new Date();
     return rows.map((row) => {
       const person =
         row.pickup_kind === 'guardian'
@@ -381,6 +384,11 @@ export class GateCoreService {
         release_photo: row.release_photo_file_id ? (files.get(row.release_photo_file_id) ?? null) : null,
         id_proof_kind: row.id_proof_kind,
         id_proof_last4: row.id_proof_last4,
+        expected_return_at: row.expected_return_at,
+        returned_at: row.returned_at,
+        returned_by: row.returned_by ? (people.get(row.returned_by) ?? null) : null,
+        return_note: row.return_note,
+        is_overdue: isPassOverdue(row, now),
         escalated: Boolean(row.escalated_at),
         escalated_to_head_ao: Boolean(row.office_escalated_at),
         qr_token: live ? this.qr.gate('p', row.id, row.qr_version) : null,

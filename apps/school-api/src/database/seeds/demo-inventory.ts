@@ -415,7 +415,7 @@ export async function seedDemoInventory(manager: EntityManager, school: School):
       manager.create(Staff, {
         school_id: schoolId,
         user_id: keeper,
-        employee_no: `${school.code}-EMP-0090`,
+        employee_no: await freeEmployeeNo(manager, schoolId, school.code, 90),
         staff_type: 'non_teaching',
         designation: 'Store Keeper',
         department: 'Administration',
@@ -1411,4 +1411,12 @@ export async function seedDemoCrewAssets(manager: EntityManager, school: School)
     }),
   );
   console.log(`Inventory ${spare.asset_tag} given to driver ${driver.name} (not yet acknowledged)`);
+}
+
+async function freeEmployeeNo(manager: EntityManager, schoolId: number, code: string, from: number): Promise<string> {
+  for (let n = from; n < from + 500; n += 1) {
+    const candidate = `${code}-EMP-${String(n).padStart(4, '0')}`;
+    if (!(await manager.exists(Staff, { where: { school_id: schoolId, employee_no: candidate } }))) return candidate;
+  }
+  throw new Error('No free employee number for the store keeper');
 }

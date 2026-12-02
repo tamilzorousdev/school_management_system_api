@@ -26,6 +26,7 @@ import {
   DisposalQueryDto,
   MarkLostDto,
   RejectDto,
+  ReportLostDto,
   ReturnAssetsDto,
   TransferDto,
   TransferInputDto,
@@ -57,11 +58,12 @@ import {
   codeFrom,
   disposalRefusal,
   documentNumber,
+  lostReportRefusal,
   nextDueDate,
   transferRefusal,
 } from './inventory.logic';
 import { assetLabelsPdf, assetTemplate, ParsedAssetRow, parseAssetRow, readAssetSheet } from './inventory-files';
-import { INVENTORY_APPROVER_ROLES, InventoryNotifyService } from './inventory-notify.service';
+import { INVENTORY_APPROVER_ROLES, INVENTORY_OFFICE_ROLES, InventoryNotifyService } from './inventory-notify.service';
 import {
   addSearch,
   ASSIGNEE_COLUMNS,
@@ -131,7 +133,9 @@ export class AssetsService {
               (SELECT COUNT(*) FROM asset_allocations al WHERE al.school_id = $1 AND al.status = 'active'
                  AND al.deleted_at IS NULL AND al.expected_return_on < $2::date)::int AS overdue_returns,
               (SELECT COUNT(*) FROM asset_allocations al WHERE al.school_id = $1 AND al.status = 'active'
-                 AND al.deleted_at IS NULL AND al.assignee_type = 'staff' AND al.acknowledged_at IS NULL)::int AS unacknowledged
+                 AND al.deleted_at IS NULL AND al.assignee_type = 'staff' AND al.acknowledged_at IS NULL)::int AS unacknowledged,
+              (SELECT COUNT(*) FROM asset_allocations al WHERE al.school_id = $1 AND al.status = 'active'
+                 AND al.deleted_at IS NULL AND al.lost_reported_at IS NOT NULL)::int AS reported_lost
        FROM assets a WHERE a.school_id = $1 AND a.deleted_at IS NULL`,
       [schoolId, context.today, context.settings.warranty_alert_days],
     );
@@ -148,6 +152,7 @@ export class AssetsService {
       warranty_expiring: num(row?.warranty_expiring),
       overdue_returns: num(row?.overdue_returns),
       unacknowledged: num(row?.unacknowledged),
+      reported_lost: num(row?.reported_lost),
     };
   }
 
@@ -385,6 +390,76 @@ export class AssetsService {
       await manager.update(Asset, id, { status: 'lost', custodian_user_id: null });
       await this.read.logEvents(manager, [
         { school_id: schoolId, asset_id: id, kind: 'marked_lost', note: dto.note, actor_id: actor.id },
+      ]);
+    });
+    return this.get(schoolId, id);
+  }
+
+  async reportLost(user: AuthUser, allocationId: number, dto: ReportLostDto): Promise<MyAssetDto> {
+    const found = await this.dataSource.getRepository(AssetAllocation).findOneBy({
+      id: allocationId,
+      deleted_at: IsNull(),
+    });
+    if (!found || found.user_id !== user.id) {
+      throw AppException.notFound('Allocation not found', 'ALLOCATION_NOT_FOUND');
+    }
+    const asset = await this.dataSource.transaction(async (manager) => {
+      const locked = await this.lockAsset(manager, found.school_id, found.asset_id);
+      const allocation = await manager.findOneBy(AssetAllocation, { id: allocationId, deleted_at: IsNull() });
+      const refusal = lostReportRefusal(allocation, user.id, locked.status);
+      if (refusal?.code === 'ALLOCATION_NOT_FOUND') throw AppException.notFound(refusal.message, refusal.code);
+      if (refusal) throw AppException.conflict(refusal.message, refusal.code);
+      await manager.update(AssetAllocation, allocationId, {
+        lost_reported_at: new Date(),
+        lost_report_note: dto.note,
+      });
+      await this.read.logEvents(manager, [
+        {
+          school_id: found.school_id,
+          asset_id: found.asset_id,
+          kind: 'reported_lost',
+          note: dto.note,
+          ref_type: 'allocation',
+          ref_id: allocationId,
+          actor_id: user.id,
+        },
+      ]);
+      return locked;
+    });
+    await this.notify.roles(
+      found.school_id,
+      INVENTORY_OFFICE_ROLES,
+      INVENTORY_TEMPLATES.INVENTORY_ASSET_REPORTED_LOST,
+      { asset: asset.name, tag: asset.asset_tag, by: user.name, note: dto.note, asset_id: String(asset.id) },
+    );
+    const mine = await this.myAssets(user);
+    const result = mine.find((row) => row.allocation_id === allocationId);
+    if (!result) throw AppException.notFound('Allocation not found', 'ALLOCATION_NOT_FOUND');
+    return result;
+  }
+
+  async clearLostReport(schoolId: number, id: number, actor: AuthUser): Promise<AssetDto> {
+    await this.dataSource.transaction(async (manager) => {
+      await this.lockAsset(manager, schoolId, id);
+      const active = await manager.findOneBy(AssetAllocation, {
+        asset_id: id,
+        status: 'active',
+        deleted_at: IsNull(),
+      });
+      if (!active?.lost_reported_at) {
+        throw AppException.conflict('Nobody has reported this asset lost', 'LOST_NOT_REPORTED');
+      }
+      await manager.update(AssetAllocation, active.id, { lost_reported_at: null, lost_report_note: null });
+      await this.read.logEvents(manager, [
+        {
+          school_id: schoolId,
+          asset_id: id,
+          kind: 'found',
+          note: 'Not lost',
+          ref_type: 'allocation',
+          ref_id: active.id,
+          actor_id: actor.id,
+        },
       ]);
     });
     return this.get(schoolId, id);
@@ -1245,8 +1320,11 @@ export class AssetsService {
       expected_return_on: string | null;
       acknowledged_at: Date | null;
       remarks: string | null;
+      lost_reported_at: Date | null;
+      lost_report_note: string | null;
     }[] = await this.dataSource.query(
-      `SELECT id, asset_id, allocated_on::text AS allocated_on, expected_return_on::text AS expected_return_on, acknowledged_at, remarks
+      `SELECT id, asset_id, allocated_on::text AS allocated_on, expected_return_on::text AS expected_return_on, acknowledged_at, remarks,
+              lost_reported_at, lost_report_note
          FROM asset_allocations WHERE user_id = $1 AND school_id = $2 AND status = 'active' AND deleted_at IS NULL
          ORDER BY allocated_on DESC`,
       [user.id, user.school_id],
@@ -1275,6 +1353,8 @@ export class AssetsService {
             )
           : 0,
       remarks: row.remarks ?? null,
+      lost_reported_at: row.lost_reported_at ?? null,
+      lost_report_note: row.lost_report_note ?? null,
     }));
   }
 

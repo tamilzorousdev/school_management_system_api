@@ -30,6 +30,10 @@ export const SECTION_LABELS: Record<AppSection, string> = {
 
 export const OFFICE_APP_ROLES = ['AO', 'PRINCIPAL'];
 
+export const OFFICE_SHELL_ROLES = ['ACCOUNTANT', 'LIBRARIAN', 'STORE_KEEPER'];
+
+export const OFFICE_SECTION_ROLES = [...OFFICE_APP_ROLES, ...OFFICE_SHELL_ROLES];
+
 export const TRANSPORT_APP_ROLES = ['TRANSPORT_INCHARGE'];
 
 export function canOpen(app: ClientApp, sections: AppSection[]): boolean {

@@ -36,6 +36,7 @@ export const ASSET_EVENT_KINDS = [
   'condition_changed',
   'audited',
   'marked_lost',
+  'reported_lost',
   'found',
   'disposal_requested',
   'disposed',
@@ -174,6 +175,12 @@ export class AssetAllocation extends SchoolScopedEntity {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   remarks: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  lost_reported_at: Date | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  lost_report_note: string | null;
 }
 
 @Entity('asset_transfers')

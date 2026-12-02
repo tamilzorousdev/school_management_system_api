@@ -36,6 +36,7 @@ export const TEMPLATES = {
   ONLINE_CLASS_REMINDER_TOMORROW: 'ONLINE_CLASS_REMINDER_TOMORROW',
   ONLINE_CLASS_REMINDER_SOON: 'ONLINE_CLASS_REMINDER_SOON',
   ONLINE_CLASS_CANCELLED: 'ONLINE_CLASS_CANCELLED',
+  HOD_ATTENDANCE_NUDGE: 'HOD_ATTENDANCE_NUDGE',
   ANNOUNCEMENT: 'ANNOUNCEMENT',
   ANNOUNCEMENT_URGENT: 'ANNOUNCEMENT_URGENT',
   ANNOUNCEMENT_UPDATED: 'ANNOUNCEMENT_UPDATED',
@@ -48,6 +49,7 @@ export const TEMPLATES = {
   STAFF_LEAVE_STATUS: 'STAFF_LEAVE_STATUS',
   LEAVE_APPROVAL_NEEDED: 'LEAVE_APPROVAL_NEEDED',
   SUBSTITUTE_ASSIGNED: 'SUBSTITUTE_ASSIGNED',
+  SUBSTITUTE_DECLINED: 'SUBSTITUTE_DECLINED',
   PAYSLIP_READY: 'PAYSLIP_READY',
   FEE_DUE: 'FEE_DUE',
   FEE_OVERDUE: 'FEE_OVERDUE',
@@ -68,6 +70,8 @@ export const TEMPLATES = {
   FLEET_DOCUMENT_EXPIRY: 'FLEET_DOCUMENT_EXPIRY',
   TRANSPORT_ASSIGNED: 'TRANSPORT_ASSIGNED',
   TRANSPORT_REMOVED: 'TRANSPORT_REMOVED',
+  TRANSPORT_CHANGE_REQUESTED: 'TRANSPORT_CHANGE_REQUESTED',
+  TRANSPORT_CHANGE_DECIDED: 'TRANSPORT_CHANGE_DECIDED',
   BUS_RIDER_CHANGED: 'BUS_RIDER_CHANGED',
   CREW_DOCUMENT_EXPIRY: 'CREW_DOCUMENT_EXPIRY',
   CREW_DOCUMENT_EXPIRY_SELF: 'CREW_DOCUMENT_EXPIRY_SELF',
@@ -91,6 +95,8 @@ export const TEMPLATES = {
   GATE_NO_ANSWER: 'GATE_NO_ANSWER',
   GATE_MANUAL_RELEASE: 'GATE_MANUAL_RELEASE',
   GATE_BLOCKED_PERSON: 'GATE_BLOCKED_PERSON',
+  GATE_PASS_RETURNED: 'GATE_PASS_RETURNED',
+  GATE_PASS_OVERDUE: 'GATE_PASS_OVERDUE',
   VISITOR_WAITING: 'VISITOR_WAITING',
   VISITOR_ANSWERED: 'VISITOR_ANSWERED',
   VISITOR_ARRIVED: 'VISITOR_ARRIVED',
@@ -1378,6 +1384,25 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
     },
   },
   {
+    code: TEMPLATES.HOD_ATTENDANCE_NUDGE,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Mark attendance for {{section}}',
+        body: '{{hod}} is asking you to mark {{period}} period attendance for {{section}}.',
+        sms_body: null,
+      },
+      ta: {
+        title: '{{section}} வருகைப் பதிவு எடுக்கவும்',
+        body: '{{section}}-க்கான {{period}} பாடவேளை வருகையை பதிவு செய்யுமாறு {{hod}} கேட்டுக்கொண்டுள்ளார்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
     code: TEMPLATES.ANNOUNCEMENT,
     category: 'announcement',
     push: true,
@@ -1524,6 +1549,25 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
         title: 'மாற்று வகுப்பு: {{section}}, பாடவேளை {{period}}',
         body: '{{date}} அன்று {{period}} ஆம் பாடவேளையில் ({{time}}) {{absent}} அவர்களுக்குப் பதிலாக {{section}} வகுப்பில் {{subject}} எடுக்கவும்.{{room}}',
         sms_body: 'மாற்று வகுப்பு: {{section}} பாடவேளை {{period}} ({{time}}) {{date}}, {{absent}} பதிலாக. - {{school}}',
+      },
+    },
+  },
+  {
+    code: TEMPLATES.SUBSTITUTE_DECLINED,
+    category: 'approval',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Proxy declined: {{section}}, period {{period}}',
+        body: '{{teacher}} can’t cover period {{period}} of {{section}} on {{date}}: {{reason}}. Please assign another teacher.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'மாற்று வகுப்பு மறுப்பு: {{section}}, பாடவேளை {{period}}',
+        body: '{{date}} அன்று {{section}} வகுப்பின் {{period}} ஆம் பாடவேளையை {{teacher}} எடுக்க இயலாது: {{reason}}. வேறு ஆசிரியரை நியமிக்கவும்.',
+        sms_body: null,
       },
     },
   },
@@ -1888,6 +1932,44 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
       ta: {
         title: '{{student}} பேருந்து நிறுத்தம்',
         body: '{{student}} {{route}} வழியில் உள்ளார். ஏறும் இடம்: {{pickup}}. இறங்கும் இடம்: {{drop}}.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.TRANSPORT_CHANGE_REQUESTED,
+    category: 'transport',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Bus request: {{student}}',
+        body: 'A parent asked to change the school bus for {{student}}. Review it in Transport.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'பேருந்து கோரிக்கை: {{student}}',
+        body: '{{student}} பள்ளிப் பேருந்தை மாற்றப் பெற்றோர் கேட்டுள்ளனர். போக்குவரத்துப் பகுதியில் பார்க்கவும்.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.TRANSPORT_CHANGE_DECIDED,
+    category: 'transport',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: 'Bus request {{outcome}}',
+        body: 'Your school bus request for {{student}} was {{outcome}}. Note: {{note}}',
+        sms_body: null,
+      },
+      ta: {
+        title: 'பேருந்து கோரிக்கை: {{outcome}}',
+        body: '{{student}} பள்ளிப் பேருந்து கோரிக்கை: {{outcome}}. குறிப்பு: {{note}}',
         sms_body: null,
       },
     },
@@ -2845,6 +2927,44 @@ export const TEMPLATE_CATALOG: TemplateDefinition[] = [
       ta: {
         title: 'தடைசெய்யப்பட்ட நபர் வாயிலில்',
         body: 'தடைப் பட்டியலில் உள்ள {{person}} ({{mobile}}) வாயிலுக்கு வந்தார்: {{purpose}}. அனுமதிக்கப்படவில்லை.',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.GATE_PASS_RETURNED,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: false,
+    text: {
+      en: {
+        title: '{{student}} is back in school',
+        body: '{{student}} came back to school at {{time}} (gate pass {{pass_no}}).{{note}}',
+        sms_body: null,
+      },
+      ta: {
+        title: '{{student}} பள்ளிக்குத் திரும்பினார்',
+        body: '{{student}} {{time}} மணிக்கு பள்ளிக்குத் திரும்பினார் (வாயில் அனுமதி {{pass_no}}).{{note}}',
+        sms_body: null,
+      },
+    },
+  },
+  {
+    code: TEMPLATES.GATE_PASS_OVERDUE,
+    category: 'attendance',
+    push: true,
+    sms: 'never',
+    critical: true,
+    text: {
+      en: {
+        title: 'Not back yet: {{student}}',
+        body: '{{student}} {{class_section}} left on gate pass {{pass_no}} and was expected back by {{expected}}. Not back yet.',
+        sms_body: null,
+      },
+      ta: {
+        title: 'இன்னும் திரும்பவில்லை: {{student}}',
+        body: '{{student}} {{class_section}} வாயில் அனுமதி {{pass_no}} மூலம் வெளியே சென்றார்; {{expected}} க்குள் திரும்ப வேண்டும். இன்னும் திரும்பவில்லை.',
         sms_body: null,
       },
     },

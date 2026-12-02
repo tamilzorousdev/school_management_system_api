@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AcademicsModule } from '../academics/academics.module';
+import { MobileParentAcademicsController, MobileTeacherAcademicsController } from './mobile-academics.controller';
 import { AchievementsModule } from '../achievements/achievements.module';
 import { AppBannersModule } from '../app-banners/app-banners.module';
 import { AttendanceModule } from '../attendance/attendance.module';
@@ -32,6 +34,10 @@ import {
   MobileTeacherOnlineClassesController,
 } from './mobile-online-classes.controller';
 import { OnlineClassesModule } from '../online-classes/online-classes.module';
+import { HodModule } from '../hod/hod.module';
+import { HodController } from '../hod/hod.controller';
+import { GrievancesModule } from '../grievances/grievances.module';
+import { MobileParentGrievancesController } from './mobile-grievances.controller';
 import { MobileParentChatController, MobileTeacherChatController } from './mobile-chat.controller';
 import { MobileParentAttendanceController, MobileTeacherAttendanceController } from './mobile-attendance.controller';
 import { MobileParentChildController, MobileTeacherController } from './mobile.controller';
@@ -46,6 +52,7 @@ import { ParentPreviewService } from './parent-preview.service';
 import { TeacherAppService } from './teacher-app.service';
 import { ParentTeachersService } from './parent-teachers.service';
 import { TeacherInsightsService } from './teacher-insights.service';
+import { MobileVersionController } from './mobile-version.controller';
 import { TeacherPreviewController } from './teacher-preview.controller';
 import { TeacherPreviewService } from './teacher-preview.service';
 
@@ -54,6 +61,7 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
 
 @Module({
   imports: [
+    AcademicsModule,
     AppBannersModule,
     StudentsModule,
     StudentRecordsModule,
@@ -75,6 +83,8 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     AnnouncementsModule,
     LibraryModule,
     OnlineClassesModule,
+    HodModule,
+    GrievancesModule,
   ],
   controllers: [
     MeStaffController,
@@ -100,6 +110,11 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     TeacherPreviewController,
     MobileParentLibraryController,
     MobileTeacherLibraryController,
+    MobileVersionController,
+    HodController,
+    MobileTeacherAcademicsController,
+    MobileParentAcademicsController,
+    MobileParentGrievancesController,
   ],
   providers: [
     MobileAccessService,
@@ -110,6 +125,6 @@ import { MobileParentLibraryController, MobileTeacherLibraryController } from '.
     ParentPreviewService,
     TeacherPreviewService,
   ],
-  exports: [MobileAccessService],
+  exports: [MobileAccessService, BannerService],
 })
 export class MobileModule {}

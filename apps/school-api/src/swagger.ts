@@ -91,6 +91,10 @@ const TAGS: [string, string][] = [
     'Online classes shared for my child: teacher, scheduled time and a Join button that opens the Google Meet link',
   ],
   [
+    'Mobile · Parent · Module 13: Raise a Concern',
+    'Raise a concern or complaint about transport, academics, safety, fees, facilities or staff conduct, and track its status timeline through to resolution',
+  ],
+  [
     'Mobile · Teacher · Module 1: Profile, Qualifications, Bank & Documents',
     'Staff profile, qualifications, bank details, performance appraisals, verification documents and home alerts',
   ],
@@ -149,6 +153,10 @@ const TAGS: [string, string][] = [
   [
     'Mobile · Teacher · Module 15: Online Classes',
     'Paste a Google Meet link and share an online class to a section or chosen students, add or replace the link later, cancel, day-before and 15-minutes-before reminders',
+  ],
+  [
+    'Mobile · Teacher · Module 16: HOD Dashboard',
+    "School-wide: teachers present/absent today, classes with attendance not yet marked, leave requests waiting for a decision, below-average and top-performing students, every teacher's workload and the HOD's own timetable",
   ],
   ['Admin · Dashboard', "Home screen in one call: counts per section, gated by the caller's permissions"],
   ['Admin · Students', 'Students, class placement, guardians, roll numbers, Excel import'],
@@ -274,6 +282,18 @@ const TAGS: [string, string][] = [
   [
     'Mobile · Office · Module 6: Emergency Broadcasts',
     'Raise an emergency broadcast from a ready message, and approve or reject the ones waiting for approval',
+  ],
+  [
+    'Mobile · Office · Accountant: Collection',
+    'Accountant shell (ACCOUNTANT role): home with collection today, collection by payment mode, receipts and defaulters',
+  ],
+  [
+    'Mobile · Office · Librarian: Issue & Return',
+    'Librarian shell (LIBRARIAN role): home counts (issued, due today, overdue), scan a book or a member, issue and return by scan, loans list',
+  ],
+  [
+    'Mobile · Office · Store keeper: Receive & Issue',
+    'Store keeper shell (STORE_KEEPER role): home counts (low stock, requisitions waiting), scan an item code, receive and issue stock by scan',
   ],
   [
     'Mobile · Transport · Module 1: Home & Today',
@@ -464,7 +484,7 @@ const AUDIENCES: AudienceConfig[] = [
     jsonSlug: 'mobile',
     title: 'Tamilzorous School Management API · Mobile app',
     intro:
-      'Routes for the Flutter app (Parent, Staff, Driver, Office and Transport in-charge): `/mobile/parent|teacher|driver|office|principal|transport/*`, plus sign-in, `/me` and files.',
+      'Routes for the Flutter app (Parent, Staff, Driver, Office and Transport in-charge): `/mobile/parent|teacher|driver|office|principal|accountant|librarian|store|transport/*`, plus sign-in, `/me` and files.',
     owns: /^\/api\/v\d+\/mobile\//,
   },
   {
@@ -503,8 +523,8 @@ const AUDIENCES: AudienceConfig[] = [
     jsonSlug: 'mobile-office',
     title: 'Tamilzorous School Management API · Mobile · Office App',
     intro:
-      'Routes for the AO (administrative officer) and the Principal in the mobile app: Modules 1 to 6 (home and wings, classes and students, student history, gate pass approvals, principal approvals, emergency broadcasts), plus sign-in, `/me` and files. A wing AO sees only their wings; the head AO sees the whole school. `/mobile/principal/*` routes open for the Principal and the AO; each approval kind needs its own permission.',
-    owns: /^\/api\/v\d+\/mobile\/(office|principal)\//,
+      'Routes for the Office app: the AO (administrative officer) and the Principal (Modules 1 to 6: home and wings, classes and students, student history, gate pass approvals, principal approvals, emergency broadcasts) and the small desk shells for the Accountant (`/mobile/accountant/*`), Librarian (`/mobile/librarian/*`) and Store keeper (`/mobile/store/*`), plus sign-in, `/me` and files. These three roles open the `office` app section but get none of the AO or Principal routes. The Transport in-charge tab (live bus, SOS) uses the `/mobile/transport/*` routes documented in the Transport doc. A wing AO sees only their wings; the head AO sees the whole school. `/mobile/principal/*` routes open for the Principal and the AO; each approval kind needs its own permission.',
+    owns: /^\/api\/v\d+\/mobile\/(office|principal|accountant|librarian|store)\//,
     stripPrefix: 'Mobile · Office · ',
   },
   {
@@ -667,8 +687,8 @@ const SWAGGER_CUSTOM_JS = `
         inGroupClass: 'in-group-teacher',
         icon: '📱',
         title: 'Mobile · Teacher App',
-        badge: '15 Modules',
-        desc: 'Profile, Qualifications, Attendance, Timetable, Class Diary, Exams, Parent Chat, Video Meetings, Payroll, Fees Overview, Holidays, Library, Gate & Visitors, Gallery, Hostel and Online Classes',
+        badge: '16 Modules',
+        desc: 'Profile, Qualifications, Attendance, Timetable, Class Diary, Exams, Parent Chat, Video Meetings, Payroll, Fees Overview, Holidays, Library, Gate & Visitors, Gallery, Hostel, Online Classes and HOD Dashboard',
         match: function(tag) { return tag.indexOf('Teacher') !== -1; }
       },
       {
@@ -677,8 +697,8 @@ const SWAGGER_CUSTOM_JS = `
         inGroupClass: 'in-group-parent',
         icon: '👨‍👩‍👧',
         title: 'Mobile · Parent App',
-        badge: '12 Modules',
-        desc: 'Home & Children, Attendance & Leave, Academics & Report Card, Class Diary & Behaviour, Teacher Chat, Video Meetings, Student Fees, Holidays, Library, Gallery, Hostel and Online Classes',
+        badge: '13 Modules',
+        desc: 'Home & Children, Attendance & Leave, Academics & Report Card, Class Diary & Behaviour, Teacher Chat, Video Meetings, Student Fees, Holidays, Library, Gallery, Hostel, Online Classes and Raise a Concern',
         match: function(tag) { return tag.indexOf('Parent') !== -1; }
       },
       {
@@ -696,9 +716,9 @@ const SWAGGER_CUSTOM_JS = `
         className: 'office-group',
         inGroupClass: 'in-group-office',
         icon: '🏫',
-        title: 'Mobile · Office App (AO and Principal)',
-        badge: '6 Modules',
-        desc: 'Home and wings, Classes and students, Student history, Gate pass approvals, Principal approvals, Emergency broadcasts',
+        title: 'Mobile · Office App (AO, Principal, Accountant, Librarian, Store keeper)',
+        badge: '6 Modules + 3 shells',
+        desc: 'Home and wings, Classes and students, Student history, Gate pass approvals, Principal approvals, Emergency broadcasts, Accountant collection, Librarian issue and return, Store keeper receive and issue',
         match: function(tag) { return tag.indexOf('Office') !== -1 && tag.indexOf('Admin') === -1; }
       },
       {
@@ -861,7 +881,10 @@ export function setupSwagger(app: INestApplication): void {
     { name: 'Mobile · Teacher App (Modules 1 - 14)', url: '/api/docs/mobile-teacher-json' },
     { name: 'Mobile · Parent App (Modules 1 - 11)', url: '/api/docs/mobile-parent-json' },
     { name: 'Mobile · Driver App (Modules 1 - 5)', url: '/api/docs/mobile-driver-json' },
-    { name: 'Mobile · Office App (Modules 1 - 4)', url: '/api/docs/mobile-office-json' },
+    {
+      name: 'Mobile · Office App (Modules 1 - 6 + Accountant, Librarian, Store keeper)',
+      url: '/api/docs/mobile-office-json',
+    },
     { name: 'Mobile · Transport In-charge (Modules 1 - 5)', url: '/api/docs/mobile-transport-json' },
   ];
 

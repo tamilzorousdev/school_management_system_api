@@ -74,6 +74,16 @@ export class UserListItemDto {
   roles: RoleSummaryDto[];
 }
 
+export class UserListRowDto extends UserListItemDto {
+  @ApiProperty({
+    enum: ['male', 'female', 'other'],
+    nullable: true,
+    example: 'female',
+    description: 'From the staff record; null for users who are not staff',
+  })
+  gender: 'male' | 'female' | 'other' | null;
+}
+
 export class ProfileSectionDto {
   @ApiProperty({ enum: APP_SECTIONS, example: 'parent' })
   app: AppSection;

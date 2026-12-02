@@ -15,7 +15,8 @@ export class DateQueryDto {
 export class TransportAlertQueryDto extends ListQueryDto {
   @ApiPropertyOptional({
     enum: ALERT_KINDS,
-    description: 'Alert kind (sos, overspeed, harsh_braking, idle, route_deviation, vehicle_fault, other)',
+    description:
+      'Alert kind (sos, overspeed, harsh_braking, idle, route_deviation, vehicle_fault, child_unwell, accident, other)',
   })
   @IsOptional()
   @IsIn(ALERT_KINDS)

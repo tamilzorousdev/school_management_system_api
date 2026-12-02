@@ -59,7 +59,7 @@ import {
 import { StaffLeaveService } from '../staff-leave/staff-leave.service';
 import { LeavePreviewDto, LeavePreviewQueryDto, StaffLeaveApprovalDto } from './dto/teacher-insights.dto';
 import { TeacherInsightsService } from './teacher-insights.service';
-import { MySubstitutionDto } from '../substitutes/dto/substitute.dto';
+import { DeclineSubstitutionDto, MySubstitutionDto } from '../substitutes/dto/substitute.dto';
 import { SubstitutesService } from '../substitutes/substitutes.service';
 import { TeacherTimetableDto } from '../timetable/dto/timetable.dto';
 import { ChildBusDto, ChildBusV2Dto } from '../tracking/dto/tracking.dto';
@@ -545,6 +545,40 @@ export class MobileTeacherAttendanceController {
   @ApiEnvelope(MySubstitutionDto, { isArray: true })
   mySubstitutions(@CurrentUser() user: AuthUser) {
     return this.substitutes.mine(user);
+  }
+
+  @Post('substitutions/:id/accept')
+  @ApiTags(TEACHER_MODULE_TAGS.MODULE_3)
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Substitution accepted')
+  @ApiOperation({
+    summary: 'Accept a class I was asked to take in place of an absent teacher',
+    description:
+      'Allowed until the period starts. 404 SUBSTITUTION_NOT_FOUND; 409 SUBSTITUTION_ALREADY_ACCEPTED, SUBSTITUTION_DECLINED or SUBSTITUTION_STARTED.',
+  })
+  @ApiEnvelope(MySubstitutionDto, { message: 'Substitution accepted' })
+  @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  acceptSubstitution(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.substitutes.accept(user, id);
+  }
+
+  @Post('substitutions/:id/decline')
+  @ApiTags(TEACHER_MODULE_TAGS.MODULE_3)
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Substitution declined')
+  @ApiOperation({
+    summary: 'Decline a proxy class with a reason. The period becomes uncovered and the AO and principal are told.',
+    description:
+      'Allowed until the period starts, also after accepting. 404 SUBSTITUTION_NOT_FOUND; 409 SUBSTITUTION_DECLINED or SUBSTITUTION_STARTED.',
+  })
+  @ApiEnvelope(MySubstitutionDto, { message: 'Substitution declined' })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  declineSubstitution(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: DeclineSubstitutionDto,
+  ) {
+    return this.substitutes.decline(user, id, dto.reason);
   }
 
   @Get('leave-balances')

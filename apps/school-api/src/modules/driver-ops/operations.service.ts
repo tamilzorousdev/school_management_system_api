@@ -373,7 +373,7 @@ export class OperationsService {
       this.dataSource.query(
         `SELECT a.id, a.trip_id, a.vehicle_id, v.name AS bus FROM fleet_alerts a
          LEFT JOIN vehicles v ON v.id = a.vehicle_id
-         WHERE a.school_id = $1 AND a.kind = 'sos' AND a.status IN ('open', 'acknowledged') AND a.deleted_at IS NULL`,
+         WHERE a.school_id = $1 AND a.kind IN ('sos', 'child_unwell', 'accident') AND a.status IN ('open', 'acknowledged') AND a.deleted_at IS NULL`,
         [schoolId],
       ) as Promise<{ id: number; trip_id: number | null; vehicle_id: number | null; bus: string | null }[]>,
     ]);

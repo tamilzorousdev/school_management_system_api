@@ -11,6 +11,8 @@ import {
   DepreciationInput,
   disposalRefusal,
   documentNumber,
+  LostReportTarget,
+  lostReportRefusal,
   maintenanceRefusal,
   nextDueDate,
   receive,
@@ -92,6 +94,40 @@ describe('inventory asset rules', () => {
     expect(disposalRefusal('lost')).toBeNull();
     expect(disposalRefusal('allocated')?.code).toBe('ASSET_ALLOCATED');
     expect(disposalRefusal('disposed')?.code).toBe('ASSET_DISPOSED');
+  });
+});
+
+describe('inventory lost reports', () => {
+  const held = (overrides: Partial<LostReportTarget> = {}): LostReportTarget => ({
+    user_id: 7,
+    status: 'active',
+    lost_reported_at: null,
+    ...overrides,
+  });
+
+  it('lets the holder report an active allocation once', () => {
+    expect(lostReportRefusal(held(), 7, 'allocated')).toBeNull();
+  });
+
+  it('hides allocations that are missing or belong to someone else', () => {
+    expect(lostReportRefusal(null, 7, 'allocated')?.code).toBe('ALLOCATION_NOT_FOUND');
+    expect(lostReportRefusal(held({ user_id: 8 }), 7, 'allocated')?.code).toBe('ALLOCATION_NOT_FOUND');
+    expect(lostReportRefusal(held({ user_id: null }), 7, 'allocated')?.code).toBe('ALLOCATION_NOT_FOUND');
+  });
+
+  it('refuses returned allocations', () => {
+    expect(lostReportRefusal(held({ status: 'returned' }), 7, 'in_store')?.code).toBe('ALLOCATION_CLOSED');
+  });
+
+  it('refuses a second report', () => {
+    expect(lostReportRefusal(held({ lost_reported_at: new Date() }), 7, 'allocated')?.code).toBe(
+      'LOST_ALREADY_REPORTED',
+    );
+  });
+
+  it('refuses assets the office already marked lost or disposed', () => {
+    expect(lostReportRefusal(held(), 7, 'lost')?.code).toBe('ASSET_LOST');
+    expect(lostReportRefusal(held(), 7, 'disposed')?.code).toBe('ASSET_LOST');
   });
 });
 

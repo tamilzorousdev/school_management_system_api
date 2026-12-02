@@ -73,6 +73,30 @@ export function maintenanceRefusal(status: AssetStatus): Refusal | null {
   return null;
 }
 
+export interface LostReportTarget {
+  user_id: number | null;
+  status: 'active' | 'returned';
+  lost_reported_at: Date | null;
+}
+
+export function lostReportRefusal(
+  allocation: LostReportTarget | null,
+  userId: number,
+  assetStatus: AssetStatus,
+): Refusal | null {
+  if (!allocation || allocation.user_id !== userId) {
+    return { code: 'ALLOCATION_NOT_FOUND', message: 'Allocation not found' };
+  }
+  if (allocation.status !== 'active') return { code: 'ALLOCATION_CLOSED', message: 'This asset was already returned' };
+  if (allocation.lost_reported_at) {
+    return { code: 'LOST_ALREADY_REPORTED', message: 'You have already reported this asset lost' };
+  }
+  if (assetStatus === 'lost' || assetStatus === 'disposed') {
+    return { code: 'ASSET_LOST', message: 'The office has already marked this asset lost' };
+  }
+  return null;
+}
+
 export function disposalRefusal(status: AssetStatus): Refusal | null {
   if (status === 'disposed') return { code: 'ASSET_DISPOSED', message: 'This asset has already been disposed' };
   if (status === 'allocated') {

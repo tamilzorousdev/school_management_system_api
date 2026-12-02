@@ -22,18 +22,20 @@ import {
 } from './dto/hostel-duty.dto';
 import { HostelStudySchedule, StudyMark } from './entities/hostel-duty.entity';
 import { HostelAuditService } from './hostel-audit.service';
-import { checkRange, ensurePlace, sortColumn, staffNames } from './hostel-duty-checks';
-import { duplicateKeys, MAX_REPORT_DAYS, percentOf, runsOn, STUDY_BACK_DAYS, weekdayOf } from './hostel-duty.logic';
+import { checkRange, ensurePlace, staffNames } from './hostel-duty-checks';
+import {
+  duplicateKeys,
+  MAX_REPORT_DAYS,
+  percentOf,
+  runsOn,
+  STUDY_BACK_DAYS,
+  STUDY_REPORT_SORTS,
+  studyReportOrder,
+  weekdayOf,
+} from './hostel-duty.logic';
 import { HostelSettingsService } from './hostel-settings.service';
 import { escapeLike, STUDENT_COLUMNS, studentFromRow, studentJoins } from './hostel-sql';
 import { addDays } from './hostel.logic';
-
-const REPORT_SORTS: Record<string, string> = {
-  name: 's.first_name',
-  percent: `CASE WHEN m.sessions = 0 THEN 0 ELSE (m.present + m.late)::numeric / m.sessions END`,
-  absent: 'm.absent',
-  sessions: 'm.sessions',
-};
 
 interface ScheduleScope {
   id: number;
@@ -228,7 +230,13 @@ export class HostelStudyService {
     const to = query.to ?? this.today();
     const from = query.from ?? addDays(to, -29);
     checkRange(from, to, MAX_REPORT_DAYS);
-    const sort = sortColumn(REPORT_SORTS, query.sort ?? 'name');
+    const orderBy = studyReportOrder(query.sort, query.order);
+    if (!orderBy) {
+      throw AppException.badRequest(
+        `sort must be one of ${Object.keys(STUDY_REPORT_SORTS).join(', ')}`,
+        'INVALID_SORT',
+      );
+    }
     const params: unknown[] = [schoolId];
     const where = ['a.school_id = $1', 'a.deleted_at IS NULL', `a.status <> 'checked_out'`];
     if (query.hostel_id) where.push(`a.hostel_id = $${params.push(query.hostel_id)}`);
@@ -243,7 +251,6 @@ export class HostelStudyService {
     );
     const fromSlot = `$${params.push(from)}`;
     const toSlot = `$${params.push(to)}`;
-    const order = query.order === 'asc' ? 'ASC' : 'DESC';
     const rows: Record<string, unknown>[] = await this.dataSource.query(
       `SELECT a.id AS admission_id, h.name AS hostel_name, ${STUDENT_COLUMNS},
          m.sessions, m.present, m.late, m.absent, m.excused
@@ -261,7 +268,7 @@ export class HostelStudyService {
          WHERE t.admission_id = a.id AND t.study_date BETWEEN ${fromSlot} AND ${toSlot}
        ) m
        WHERE ${where.join(' AND ')}
-       ORDER BY ${sort} ${order}, s.last_name ${order}, a.id ${order}
+       ORDER BY ${orderBy}
        LIMIT ${query.limit} OFFSET ${(query.page - 1) * query.limit}`,
       params,
     );
@@ -271,6 +278,8 @@ export class HostelStudyService {
           admission_id: Number(row.admission_id),
           student: studentFromRow(row),
           hostel_name: row.hostel_name as string,
+          class_name: (row.class_name as string | null) ?? null,
+          section_name: (row.section_name as string | null) ?? null,
           sessions: Number(row.sessions),
           present: Number(row.present),
           late: Number(row.late),

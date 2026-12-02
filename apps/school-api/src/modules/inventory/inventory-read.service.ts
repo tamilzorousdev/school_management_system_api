@@ -134,6 +134,9 @@ export class InventoryReadService {
       const key = param(filter, query.custodian_user_id);
       filter.where.push(`(a.custodian_user_id = ${key} OR al.user_id = ${key})`);
     }
+    if (query.reported_lost !== undefined) {
+      filter.where.push(query.reported_lost ? 'al.lost_reported_at IS NOT NULL' : 'al.lost_reported_at IS NULL');
+    }
     if (query.warranty) {
       const settings = await this.settings(schoolId);
       filter.where.push(this.warrantySql(filter, query.warranty, settings.warranty_alert_days));
@@ -204,7 +207,8 @@ export class InventoryReadService {
              cu.name AS custodian_name, cst.designation AS custodian_detail, a.store_id, s.name AS store_name,
              a.photo_file_id, a.notes, a.created_at,
              al.id AS al_id, al.allocated_on::text AS al_allocated_on, al.expected_return_on::text AS al_expected,
-             al.acknowledged_at AS al_acknowledged_at, ${ASSIGNEE_COLUMNS('al', 'al')},
+             al.acknowledged_at AS al_acknowledged_at, al.lost_reported_at AS al_lost_reported_at,
+             al.lost_report_note AS al_lost_report_note, ${ASSIGNEE_COLUMNS('al', 'al')},
              (SELECT COUNT(*) FROM asset_maintenance_tickets t WHERE t.asset_id = a.id AND t.deleted_at IS NULL
                 AND t.status IN ('open', 'in_progress'))::int AS open_tickets,
              (SELECT MIN(ms.next_due_on)::text FROM asset_maintenance_schedules ms WHERE ms.asset_id = a.id
@@ -280,6 +284,8 @@ export class InventoryReadService {
             expected_return_on: expected,
             acknowledged_at: (row.al_acknowledged_at as Date | null) ?? null,
             overdue: Boolean(expected && expected < context.today),
+            lost_reported_at: (row.al_lost_reported_at as Date | null) ?? null,
+            lost_report_note: str(row.al_lost_report_note),
           }
         : null,
       photo_file_id: numOrNull(row.photo_file_id),
@@ -332,7 +338,7 @@ export class InventoryReadService {
     return `
       SELECT al.id, al.asset_id, a.asset_tag, a.name AS asset_name, al.allocated_on::text AS allocated_on,
              al.expected_return_on::text AS expected_return_on, al.acknowledged_at, al.returned_on::text AS returned_on,
-             al.return_condition, al.status, al.remarks, ab.name AS allocated_by_name, rb.name AS returned_by_name,
+             al.return_condition, al.status, al.remarks, al.lost_reported_at, al.lost_report_note, ab.name AS allocated_by_name, rb.name AS returned_by_name,
              ${ASSIGNEE_COLUMNS('al', 'al')}
       FROM asset_allocations al
       JOIN assets a ON a.id = al.asset_id
@@ -360,6 +366,8 @@ export class InventoryReadService {
       allocated_by: str(row.allocated_by_name),
       returned_by: str(row.returned_by_name),
       remarks: str(row.remarks),
+      lost_reported_at: (row.lost_reported_at as Date | null) ?? null,
+      lost_report_note: str(row.lost_report_note),
     };
   }
 

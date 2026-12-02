@@ -45,7 +45,7 @@ export class GateBoardService {
       this.dataSource.query(
         `SELECT
            (SELECT COUNT(*) FROM gate_passes WHERE school_id = $1 AND deleted_at IS NULL AND pass_date = $2 AND status = 'approved')::int AS waiting_release,
-           (SELECT COUNT(*) FROM gate_passes WHERE school_id = $1 AND deleted_at IS NULL AND status = 'released' AND (released_at AT TIME ZONE $3)::date = $2)::int AS released_today,
+           (SELECT COUNT(*) FROM gate_passes WHERE school_id = $1 AND deleted_at IS NULL AND status IN ('released', 'returned') AND (released_at AT TIME ZONE $3)::date = $2)::int AS released_today,
            (SELECT COUNT(*) FROM gate_passes WHERE school_id = $1 AND deleted_at IS NULL AND status = 'pending')::int AS pending_approvals,
            (SELECT COUNT(*) FROM gate_passes WHERE school_id = $1 AND deleted_at IS NULL AND status = 'pending' AND is_emergency = true)::int AS emergencies_waiting,
            (SELECT COUNT(*) FROM gate_passes WHERE school_id = $1 AND deleted_at IS NULL AND release_method = 'manual' AND (released_at AT TIME ZONE $3)::date = $2)::int AS manual_today,
@@ -95,7 +95,7 @@ export class GateBoardService {
       this.dataSource.query(
         `SELECT to_char(d, 'YYYY-MM-DD') AS date,
            (SELECT COUNT(*) FROM gate_passes p WHERE p.school_id = $1 AND p.deleted_at IS NULL AND p.pass_date = d::date)::int AS requested,
-           (SELECT COUNT(*) FROM gate_passes p WHERE p.school_id = $1 AND p.deleted_at IS NULL AND p.status = 'released' AND (p.released_at AT TIME ZONE $4)::date = d::date)::int AS released,
+           (SELECT COUNT(*) FROM gate_passes p WHERE p.school_id = $1 AND p.deleted_at IS NULL AND p.status IN ('released', 'returned') AND (p.released_at AT TIME ZONE $4)::date = d::date)::int AS released,
            (SELECT COUNT(*) FROM gate_passes p WHERE p.school_id = $1 AND p.deleted_at IS NULL AND p.is_emergency AND p.pass_date = d::date)::int AS emergencies,
            (SELECT COUNT(*) FROM gate_passes p WHERE p.school_id = $1 AND p.deleted_at IS NULL AND p.release_method = 'manual' AND (p.released_at AT TIME ZONE $4)::date = d::date)::int AS manual,
            (SELECT COUNT(*) FROM gate_passes p WHERE p.school_id = $1 AND p.deleted_at IS NULL AND p.status = 'rejected' AND p.pass_date = d::date)::int AS rejected,
@@ -110,14 +110,14 @@ export class GateBoardService {
          LEFT JOIN academic_years ay ON ay.school_id = p.school_id AND ay.deleted_at IS NULL AND ${yearClause('ay')}
          LEFT JOIN student_enrollments e ON e.student_id = p.student_id AND e.academic_year_id = ay.id
          LEFT JOIN classes c ON c.id = e.class_id LEFT JOIN sections sec ON sec.id = e.section_id
-         WHERE p.school_id = $1 AND p.deleted_at IS NULL AND p.status = 'released'
+         WHERE p.school_id = $1 AND p.deleted_at IS NULL AND p.status IN ('released', 'returned')
            AND (p.released_at AT TIME ZONE $4)::date BETWEEN $2 AND $3
          GROUP BY 1 ORDER BY 2 DESC`,
         params,
       ),
       this.dataSource.query(
         `SELECT release_method AS key, COUNT(*)::int AS count FROM gate_passes
-         WHERE school_id = $1 AND deleted_at IS NULL AND status = 'released' AND (released_at AT TIME ZONE $4)::date BETWEEN $2 AND $3
+         WHERE school_id = $1 AND deleted_at IS NULL AND status IN ('released', 'returned') AND (released_at AT TIME ZONE $4)::date BETWEEN $2 AND $3
          GROUP BY 1 ORDER BY 2 DESC`,
         params,
       ),

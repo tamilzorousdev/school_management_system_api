@@ -194,6 +194,7 @@ Show `message` to the user. Use `error` to decide what to do. Use `errors[].fiel
 | `FEEDBACK_NOT_FOUND`                                                                                                                      | 404     | Student feedback: the teacher has not given this student feedback this term, so there is nothing to change                                                                                                                |
 | `BELL_INVALID`, `PERIOD_IN_USE`                                                                                                           | 400/409 | Bell schedule overlaps, or removes a period the timetable uses                                                                                                                                                            |
 | `TEACHER_NOT_ABSENT`, `SUBSTITUTE_BUSY`                                                                                                   | 409     | Substitutes: the period's teacher is in, or the chosen teacher is not free                                                                                                                                                |
+| `SUBSTITUTION_NOT_FOUND`, `SUBSTITUTION_ALREADY_ACCEPTED`, `SUBSTITUTION_DECLINED`, `SUBSTITUTION_STARTED`                                | 404/409 | Proxy answer: not my proxy period, already accepted, already declined, or the period has started                                                                                                                         |
 | `RUN_FINALIZED`, `RUN_EMPTY`                                                                                                              | 409/400 | Payroll month is already final, or has no payslips                                                                                                                                                                        |
 | `PAYSLIP_NOT_FOUND`                                                                                                                       | 404     | Not your payslip, or the month is not final yet                                                                                                                                                                           |
 | `VEHICLE_EXISTS`, `DEVICE_IN_USE`                                                                                                         | 409     | Bus registration already added, or the tracker is on another bus                                                                                                                                                          |
@@ -219,7 +220,7 @@ Show `message` to the user. Use `error` to decide what to do. Use `errors[].fiel
 | `DIARY_NOT_FOUND`, `DIARY_NOT_EDITABLE`, `DIARY_WRONG_STATUS`                                                                             | 404/409 | Diary post not found, already published, or not in the right state for this action                                                                                                                                        |
 | `NO_STUDENTS`                                                                                                                             | 409     | Diary: the class or section has no students yet                                                                                                                                                                           |
 | `ANNOUNCEMENT_NOT_FOUND`, `ANNOUNCEMENT_NOT_EDITABLE`, `ANNOUNCEMENT_NOT_PUBLISHED`, `ANNOUNCEMENT_AUDIENCE_LOCKED`                       | 404/409 | Announcement not found, archived, not published, or its audience cannot change after sending                                                                                                                              |
-| `EVENT_NOT_FOUND`, `EVENT_RSVP_CLOSED`, `EVENT_CANCELLED`, `EVENT_NO_RSVP`, `EVENT_NOT_INVITED`, `EVENT_NOT_DRAFT`, `EVENT_NOT_PUBLISHED` | 404/409 | Event not found, replies closed, cancelled, no reply needed, child not invited, already published, or not open yet                                                                                                        |
+| `EVENT_NOT_FOUND`, `EVENT_RSVP_CLOSED`, `EVENT_CANCELLED`, `EVENT_NO_RSVP`, `EVENT_NOT_INVITED`, `EVENT_NOT_DRAFT`, `EVENT_NOT_PUBLISHED` | 404/409 | Event not found, replies closed, cancelled, no reply needed, child or staff not invited, already published, or not open yet                                                                                               |
 | `THREAD_NOT_FOUND`, `MESSAGE_NOT_FOUND`                                                                                                   | 404     | Not your conversation or message                                                                                                                                                                                          |
 | `NOTE_NOT_FOUND`                                                                                                                          | 404     | Meeting note is not yours (or was deleted)                                                                                                                                                                                |
 | `MEETING_CHAT_CLOSED`, `MEETING_NOT_OVER`                                                                                                 | 409     | Meeting chat is read-only after the meeting; the recap is ready only after it ends                                                                                                                                        |
@@ -290,6 +291,8 @@ When `id_card_design` is `custom`, `GET /admin/students/{id}/id-card` and `GET /
 | Transport in-charge         | Buses, routes and stops, students (view)                                                                                                                                                                                                                       |
 
 Substitutes: `POST /admin/substitutes`, `POST /admin/substitutes/auto` and `DELETE /admin/substitutes/{id}` need `substitutes.manage` (AO only; others get `403 FORBIDDEN` and can still view the board). A substitute is set for one date and one period, only for a teacher who is on approved leave or absent that day, and only from the teachers who are free in that period (`GET /admin/substitutes/free`); anyone else returns `409 SUBSTITUTE_BUSY`.
+
+Proxy answer: each board period has `status` (`assigned` waiting for the teacher, `accepted`, `declined`, or `null` with no cover), `responded_at`, `declined_by` and `decline_reason`. The teacher answers with `POST /mobile/teacher/substitutions/{id}/accept` or `/decline` (`{ "reason": "3-255 characters" }`) until the period starts. A decline clears `substitute`, keeps `substitution_id`, and the period counts as `uncovered` (the board also returns a `declined` count); the AO and principal get `SUBSTITUTE_DECLINED` (English and Tamil, data `on_date`, `section_id`, `substitution_id`). To reassign, call `POST /admin/substitutes` (or combine) on the same slot: the status goes back to `assigned` and the decline fields are cleared. `POST /admin/substitutes/auto` also fills declined periods and never picks the teacher who declined.
 
 ### Dashboard (admin web)
 
@@ -438,7 +441,7 @@ Sign in as 9000000004 (Priya, class teacher of 6-A) to try it.
 | `GET /mobile/teacher/students/{id}/history` | Student full history: profile and parents (with mobile numbers), attendance this year and this month, leave, remarks and discipline (`behaviour`), `achievements`, health, documents and ID card |
 | `GET` / `POST /mobile/teacher/students/{id}/achievements` | List or add an achievement: `{ "title": "Inter-school football", "category": "sports", "level": "district", "result": "winner", "event_scope": "inter_school", "venue_type": "outdoor", "participation": "team", "team_name": "U-14 team", "prize_received": "Trophy", "school_reward": "Medal", "achieved_on": "2026-10-24" }`. Sports needs `venue_type`. Parents are told |
 | `GET /mobile/teacher/sections/{id}/activity-ranking` | My section ranked by sports and activity points (default all non-academic; `?category=sports` for sports only) |
-| `GET /mobile/teacher/banner` | Home alert banner: `{ date, banners: [{ code, severity, title, message, count?, action: { screen, params? } }] }`, most important first. Codes: `HOLIDAY_TODAY`, `ON_LEAVE_TODAY`, `CHECK_IN_PENDING`, `ATTENDANCE_NOT_MARKED` (`params.section_id`), `PROXY_TODAY`, `COMBINED_CLASS_TODAY`, `LEAVE_REQUESTS_PENDING`, `UNREAD_ALERTS`. Empty list = nothing to show |
+| `GET /mobile/teacher/banner` | Home alert banner & pending-work counts: `{ date, banners: [{ code, severity, title, message, count?, action: { screen, params? } }], pending: { attendance_unmarked, homework_to_grade, approvals, marks_pending } }`, most important first. Codes: `HOLIDAY_TODAY`, `UPCOMING_HOLIDAY`, `ON_LEAVE_TODAY`, `CHECK_IN_PENDING`, `ATTENDANCE_NOT_MARKED` (`params.section_id`), `PROXY_TODAY`, `COMBINED_CLASS_TODAY`, `LEAVE_REQUESTS_PENDING`, `STAFF_LEAVE_APPROVALS`, `HOMEWORK_TO_GRADE`, `MARKS_PENDING`, `UNREAD_ALERTS`. Empty list = nothing to show |
 | `GET /mobile/teacher/sections/{id}/students?sort=&order=` | Roster sorted by `roll_no` (default), `name` or `rank` (latest published exam, or `exam_id`), `asc` or `desc`; each student has `rank`. Students without a roll number or rank come last |
 | `GET /mobile/teacher/sections/{id}/benches?sort=&order=&groups=3` | Bench-wise view: the sorted roster split into `groups` (2–9, default 3) labelled First, Second … Last. 30 students give 10, 10, 10; 31 give 11, 10, 10 |
 | `GET /mobile/teacher/payslips?year=&month=` | My final payslips, newest first, filtered by year and/or month (1–12) |
@@ -452,7 +455,9 @@ Sign in as 9000000004 (Priya, class teacher of 6-A) to try it.
 | `GET /mobile/teacher/timetable/today` | Substitute periods have `covering_for` (the teacher who is away) |
 | `GET /mobile/teacher/leave-approvals` | Each request also has `balance_remaining`, `affected_periods` and `affected_sections` |
 | `GET /mobile/teacher/check-in` | Also `school_latitude` and `school_longitude`, so the app can show the distance before checking in |
-| `GET /mobile/teacher/substitutions` | Classes I cover for absent teachers, today and the next 7 days: date, period and time, section, subject, room, who is away, note |
+| `GET /mobile/teacher/substitutions` | Classes I cover for absent teachers, today and the next 7 days: date, period and time, section, subject, room, who is away, note, `status` (`assigned` waiting for my answer, `accepted`) and `responded_at`. Declined periods drop out |
+| `POST /mobile/teacher/substitutions/{id}/accept` | Accept a proxy period; returns the period with `status: accepted`. 409 `SUBSTITUTION_ALREADY_ACCEPTED`, `SUBSTITUTION_DECLINED`, `SUBSTITUTION_STARTED`; 404 `SUBSTITUTION_NOT_FOUND` |
+| `POST /mobile/teacher/substitutions/{id}/decline` | Body `{ "reason" }` (3-255 characters). Allowed until the period starts, also after accepting. The period becomes uncovered and the AO and principal get `SUBSTITUTE_DECLINED`. 409 `SUBSTITUTION_DECLINED`, `SUBSTITUTION_STARTED`; 404 `SUBSTITUTION_NOT_FOUND` |
 
 Staff leave status moves `pending_hod` → `pending_principal` → `approved` (or `rejected` at any step). With no HOD in the department it starts at `pending_principal`.
 
@@ -951,6 +956,8 @@ New role **Gate in-charge** (`GATE_INCHARGE`, Staff app; demo 9000000009). Permi
 
 **Wings and gate passes**: a new pass goes to the class teacher, the admin, the principal and only the AOs of that student's wing (plus the head AO). A wing AO sees and decides passes of their wings only (`403 OUTSIDE_YOUR_WING`, opening one by id gives `404 GATE_PASS_NOT_FOUND`). A pass still waiting after `office_escalate_minutes` (gate settings, default 30) is sent to the head AO (`GATE_PASS_ESCALATED`) and shows `escalated_to_head_ao: true`; it stays pending and anyone allowed can still decide it.
 
+**Return and overdue.** A pass now goes `approved` → `released` → `returned`. Create calls (admin, Staff app class teacher, parent) accept an optional `expected_return_at` (ISO date-time, after the pass start, else 400 on that field). `POST /admin/gate/passes/{id}/return` and `POST /mobile/teacher/gate/passes/{id}/return` (`gate.operate`, body `{ note? }` up to 255) mark the student back and return the pass; `404 GATE_PASS_NOT_FOUND`, `409 GATE_PASS_NOT_RELEASED` when the pass is not `released`. The parents and the office (ADMIN, PRINCIPAL, AO) get `GATE_PASS_RETURNED`. Every pass now carries `expected_return_at`, `returned_at`, `returned_by` `{ id, name }`, `return_note` and `is_overdue` (released, not back, past `expected_return_at`). The pass list takes `status=returned` and `overdue=true`. Once a released pass is past `expected_return_at` the office gets `GATE_PASS_OVERDUE` once (Staff app only). Board and report counts of released passes include returned ones.
+
 ## AO office: wings
 
 A school is split into **wings** (for example Pre-primary LKG–UKG, Primary 1–5, Secondary 6–10, Higher Secondary 11–12). A wing is a grade range (`-1` LKG, `0` UKG, `1` to `12`) or an exact list of classes (`class_ids`, for a school with two boards). A class can be in one wing only (`409 WING_OVERLAP`).
@@ -976,7 +983,7 @@ A school is split into **wings** (for example Pre-primary LKG–UKG, Primary 1�
 | `GET monitor`                                                                     | `summary` (pending, fees today and this month, attendance marked, open grievances, `unassigned_wings`) and one card per AO: `last_active_at`, `inactive` (2 days), `pending` (`gate_passes`, `fee_requests`, `leave_requests`, `grievances`, `total`, `overdue`: 24 hours, or a gate pass past its escalation time), `fees_collected_today`/`_month`, `fee_due`, `attendance`, `flags`. A wing AO gets 403 `HEAD_AO_ONLY`                       |
 | `GET monitor/aos/{userId}` · `POST …/remind`                                      | One AO: `pending` (oldest first, `age_hours`) and the latest 60 actions; Remind pushes `OFFICE_REMINDER` (409 `NOTHING_PENDING`)                                                                                                                                                                                                                                                                                                                |
 
-**Office app (Flutter, role AO)**: `GET /mobile/office/home` (`me`, `wings`, `pending_gate_passes`), `GET /mobile/office/dashboard` (same as above), `GET /mobile/office/students/{id}/documents`, `GET /mobile/office/students/{id}/report-card/pdf` (`term_id`/`exam_id` optional; the student response gives it as `report_card_pdf_path`), `GET /mobile/office/wings/{id}/classes`, `/classes/{id}/sections`, `/sections/{id}/students`, `/students/{id}`, `/students/{id}/timeline` (same shapes as above), `GET /mobile/office/gate-passes` (waiting in my wings), `GET /mobile/office/gate-passes/{id}`, `POST /mobile/office/gate-passes/{id}/decision` `{ approve, note? }` (first answer wins with the class teacher: 409 `PASS_ALREADY_DECIDED`). Pushes for the AO carry `role: "office"`. Swagger: `/api/docs/mobile/office`.
+**Office app (Flutter, role AO)**: `GET /mobile/office/home` (`me`, `wings`, `pending_gate_passes`), `GET /mobile/office/banner` (`date`, `banners[]`: holiday, check-in pending, unread notifications, school banners), `GET /mobile/office/dashboard` (same as above), `GET /mobile/office/students/{id}/documents`, `GET /mobile/office/students/{id}/report-card/pdf` (`term_id`/`exam_id` optional; the student response gives it as `report_card_pdf_path`), `GET /mobile/office/wings/{id}/classes`, `/classes/{id}/sections`, `/sections/{id}/students`, `/students/{id}`, `/students/{id}/timeline` (same shapes as above), `GET /mobile/office/gate-passes` (waiting in my wings), `GET /mobile/office/gate-passes/{id}`, `POST /mobile/office/gate-passes/{id}/decision` `{ approve, note? }` (first answer wins with the class teacher: 409 `PASS_ALREADY_DECIDED`). Pushes for the AO carry `role: "office"`. Swagger: `/api/docs/mobile/office`.
 
 
 ### Principal approvals and emergency broadcasts (Office app)
@@ -1031,6 +1038,57 @@ Shared `/me/staff/*` routes (Swagger tag `Me · Staff profile`, in both docs). 4
 Payslips: `GET /me/payslips`.
 
 
+### Incident kinds on the SOS button (Driver app)
+
+`POST /mobile/driver/sos` also takes `kind`: `sos` (default), `child_unwell` or `accident`. All three are one family: they share the active-SOS poll, the 15 s location call, cancel, acknowledge and resolve, and show in the alerts centre (filter `kind=child_unwell` or `emergency=true`) and in `sos_active`. A press of the same kind within 2 minutes returns the same alert; a different kind raises a new one. Show `kind_label` ("SOS", "Child unwell", "Accident") on the red banner. 400 `VALIDATION_FAILED` for any other kind.
+
+### Bus change request (Parent app and admin web)
+
+A parent asks to start, change or stop the school bus for a child; the office decides in Transport.
+
+| Call | Use |
+| --- | --- |
+| `GET /mobile/parent/children/{id}/bus/change-requests/options` | Active routes with `stops` (`id`, `name`, `pickup_time`, `drop_time`) for the form pickers |
+| `GET /mobile/parent/children/{id}/bus/change-requests` | My requests for this child, newest first (last 20) |
+| `POST /mobile/parent/children/{id}/bus/change-requests` | `{ request_type: join|change|stop, route_id?, stop_id?, drop_stop_id?, mode?, reason }`. join: child has no bus; change: new route or stop; stop: stop using the bus. One open request per child. 409 `ALREADY_ON_BUS`, `NO_BUS_ASSIGNED`, `CHANGE_REQUEST_PENDING`; 400 for a missing route or stop |
+| `POST /mobile/parent/children/{id}/bus/change-requests/{requestId}/cancel` | Withdraw a waiting request. 409 `CHANGE_REQUEST_CLOSED` |
+| `GET /admin/transport/change-requests` · `/insights` | List (`fleet.view`; filter `status`, search student name or admission number) and `{ pending, approved_recent, rejected_recent }` |
+| `POST /admin/transport/change-requests/{id}/approve` | `{ note? }` (`fleet.manage`). Runs the normal assign or remove rules, so 409 `BUS_FULL` and the route errors can come back and the request stays pending. The parent is told |
+| `POST /admin/transport/change-requests/{id}/reject` | `{ note }` 3–255 characters (`fleet.manage`). The parent is told |
+
+Row: `{ id, student_id, student_name, class_section, request_type, from { route_id, route_name, stop_id, stop_name }, to, drop_stop_name, mode, reason, status (pending, approved, rejected, cancelled), requested_by, decided_by, decided_at, decision_note, created_at }`. Push: `TRANSPORT_CHANGE_REQUESTED` to the admin and transport in-charge, `TRANSPORT_CHANGE_DECIDED` to the parents.
+
+### Syllabus, lesson plans and study materials (Staff and Parent apps)
+
+Staff app (Module 3), roles Teacher, HOD, Principal; a teacher works only on the classes and subjects assigned to them (403 `NOT_YOUR_SUBJECT`, `NOT_YOUR_SECTION`):
+
+| Call | Use |
+| --- | --- |
+| `GET /mobile/teacher/academics/syllabus?subject_id=` | Units of my classes and subjects this year with `completion_percentage` |
+| `PATCH /mobile/teacher/academics/syllabus/{id}/progress` | `{ completion_percentage: 0-100 }`; 100 marks the unit completed |
+| `GET/POST /mobile/teacher/academics/lesson-plans` | Mine, newest date first (filter `section_id`, `subject_id`, `unit_id`). POST `{ unit_id, section_id, planned_date, topic, learning_objectives?, teaching_aid?, homework_assigned?, status?: draft|submitted }` |
+| `PATCH/DELETE /mobile/teacher/academics/lesson-plans/{id}` | Edit, submit, or (after the school approves) mark `completed`. Delete only draft or submitted plans. 409 `PLAN_LOCKED`, `PLAN_NOT_APPROVED` |
+| `GET/POST /mobile/teacher/academics/study-materials` · `DELETE .../{id}` | Share `{ class_id, subject_id, section_id?, unit_id?, title, description?, material_type?, file_id? (own upload from POST /files) or external_url? }`; only the uploader deletes (403 `NOT_YOUR_MATERIAL`) |
+
+Parent app (Module 3), read-only for my child's class: `GET /mobile/parent/children/{id}/academics/syllabus`, `/lesson-plans` (only plans the school has approved or the teacher completed) and `/study-materials` (class-wide ones and those for my child's section); filters `subject_id`, `unit_id`. The school still creates units and approves plans in the admin web (`/admin/academics/*`).
+
+### Office app shells: Accountant, Librarian, Store keeper
+
+These roles open the Office app (`GET /me` gives `mobile_apps: ['office']`) but have no access to `/mobile/office/*` or `/mobile/principal/*` (AO and Principal only). The Transport in-charge tab uses `/mobile/transport/*` (`GET live`, `GET sos`). Each call needs the role and the permission shown.
+
+| Call | Use |
+| --- | --- |
+| `GET /mobile/accountant/home` (`fees.view`) | `{ academic_year, today, outstanding, overdue_amount, students_overdue, pending_requests }` |
+| `GET /mobile/accountant/collection/today?mine=` | Collection today: `receipts`, `fees`, `advance`, `library_fines`, `refunds`, `net`, `cash_in_hand`, `by_mode[]`, `latest_receipts[]`; `mine=true` counts only what I received |
+| `GET /mobile/accountant/receipts` · `/dues` | Payments list (from, to, search, mode, status) and the defaulters report |
+| `GET /mobile/librarian/home` (`library.view`) | Counts: issued_today, returned_today, due_today, overdue, on_loan, due_soon, lost, running_fines, follow_ups_due |
+| `GET /mobile/librarian/copies/lookup?code=` · `/members/lookup?code=` | Scan a book (barcode or accession number; 404 `COPY_NOT_FOUND`) or a member (card, ID card QR, admission or employee number, staff mobile) |
+| `GET /mobile/librarian/loans?state=due_today|overdue|on_loan|due_soon` | Paginated loans |
+| `POST /mobile/librarian/issues` · `/returns` | `{ member_id, codes[], due_date?, purpose?, section_id?, remarks? }` (all or nothing; admin error codes) and `{ items: [{ code, condition?, damage_fine?, remarks? }] }` |
+| `GET /mobile/store/home` (`inventory.view`) · `/stores` · `/items?search=&low=&store_id=` · `/requisitions?status=` | Stock summary with low items, stores, items and requisitions |
+| `GET /mobile/store/items/lookup?code=` | Scan an item: its `code` is the barcode; 404 `ITEM_NOT_FOUND` |
+| `POST /mobile/store/receipts` · `/issues` (`inventory.stock`) | `{ store_id, vendor_id?, invoice_no?, received_on?, lines: [{ code, quantity, rate }] }` and `{ store_id, department_id|user_id|section_id, purpose, lines: [{ code, quantity }] }` |
+
 ### Missed punches
 
 A staff member who forgot to check in or out asks from the app (`/me/staff/missed-punches`, above). The office decides on the web in Staff attendance:
@@ -1078,7 +1136,7 @@ Grades (CBSE-like, on the percentage): A1 91+, A2 81+, B1 71+, B2 61+, C1 51+, C
 
 | Call                                                                     | Screen                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /mobile/teacher/exams`                                              | Exams this year with my sections and the subjects I can enter (class teacher: every subject), each with `entered` / `total`                                                                                                                                                                                         |
+| `GET /mobile/teacher/exams` | Exams this year (`academic_year_id`, `term_id`, `academic_year`, `term`) with my sections and the subjects I can enter (class teacher: every subject), each with `entered` / `total` |
 | `GET /mobile/teacher/exams/{id}/sections/{sectionId}/marks?subject_id=4` | Marks sheet in roll order: `marks`, `is_absent`, `entered`; `editable` is false once results are published                                                                                                                                                                                                          |
 | `PUT /mobile/teacher/exams/{id}/sections/{sectionId}/marks?subject_id=4` | `{ "items": [{ "student_id": 12, "marks": 78.5, "is_absent": false }] }`. Marks 0 to max marks; `is_absent: true` saves an absence; `marks: null` with `is_absent: false` clears. Some or all students. `400 VALIDATION_FAILED` with `errors[].field` `items.N.marks`; `403 NOT_YOUR_SUBJECT`; `409 EXAM_PUBLISHED` |
 | `GET /mobile/teacher/sections/{id}/ranking?exam_id=1`                    | Students by rank. Without `exam_id`: the latest published exam of the section's class; `exam` is `null` when there is none                                                                                                                                                                                          |
@@ -1149,13 +1207,18 @@ Grades (CBSE-like, on the percentage): A1 91+, A2 81+, B1 71+, B2 61+, C1 51+, C
 
 One marksheet for a student built from the **published** exams of an academic year.
 
-| Call                                               | Who          | Returns                                                                                               |
-| -------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------- |
-| `GET /admin/students/{id}/report-card`             | `exams.view` | Report card JSON                                                                                      |
-| `GET /admin/students/{id}/report-card/pdf`         | `exams.view` | A4 PDF (inline, for print)                                                                            |
+| Call | Who | Returns |
+| --- | --- | --- |
+| `GET /admin/students/{id}/report-card` | `exams.view` | Report card JSON |
+| `PUT /admin/students/{id}/report-card/remark` | `exams.manage` | Save or clear overall teacher remark (`{ academic_year_id?, term_id?, exam_id?, remark }`; `null`/`""` clears to auto remark); returns updated `ReportCardDto` |
+| `GET /admin/students/{id}/report-card/pdf` | `exams.view` | A4 PDF (inline, for print) |
 | `GET /admin/report-cards/sections/{sectionId}/pdf` | `exams.view` | One PDF with a page per student, roll-number order; students without results in the scope are skipped |
-| `GET /mobile/parent/children/{id}/report-card`     | Parent       | Report card JSON                                                                                      |
-| `GET /mobile/parent/children/{id}/report-card/pdf` | Parent       | A4 PDF (download)                                                                                     |
+| `GET /mobile/teacher/sections/{id}/report-cards/signatures` | Class teacher | Section roster with signature state, `remark`, `auto_remark`, `remark_by_name` and `remark_updated_at` for `?term_id=&exam_id=` |
+| `POST /mobile/teacher/sections/{id}/report-cards/sign` | Class teacher | Sign all students in the section (`{ term_id?, exam_id?, remark? }`; omitting `remark` keeps existing per-student remarks) |
+| `POST /mobile/teacher/students/{id}/report-card/sign` | Class teacher | Sign one student's report card (`{ academic_year_id?, term_id?, exam_id?, remark? }`) |
+| `PUT /mobile/teacher/students/{id}/report-card/remark` | Class teacher | Set or clear overall remark pre- or post-sign without altering signature state; returns updated `ReportCardDto` |
+| `GET /mobile/parent/children/{id}/report-card` | Parent | Report card JSON |
+| `GET /mobile/parent/children/{id}/report-card/pdf` | Parent | A4 PDF (download) |
 
 Query (all optional): `academic_year_id` (default: the current year, else the latest enrollment), then **one** scope: nothing = the whole year with every term side by side, `term_id` = only that term, `exam_id` = only that exam (wins over `term_id`). The section PDF takes `term_id` / `exam_id` only (the section fixes the year).
 
@@ -1164,9 +1227,9 @@ Query (all optional): `academic_year_id` (default: the current year, else the la
 - `subjects[]`: languages first, then theory, practical and activity, each by name. `cells[]` has one entry per column (`null` when the subject was not in that exam; `passed: null` when marks are not entered). The row's `total`, `max_total`, `percent`, `grade` add up every exam; `passed` is false when the total is below the sum of the pass marks.
 - `overall`: totals of the complete exams. `result` is `fail` only when a subject's combined total is below its combined pass marks, so one weak unit test does not fail the year.
 - `attendance`: daily attendance (period 0) in `scope.from`–`scope.to` (term or year dates, never after today). `late` counts as present, `half_day` as half.
-- `remarks` (from the overall percentage), `grade_scale`, `options` (`academic_years`, `terms`, `exams` for the pickers) and `pdf_path`.
+- `remarks` (`teacher_remark ?? auto_remark`), `teacher_remark` (nullable override, max 500 chars), `auto_remark` (from the overall percentage), `remark_by` (`{ id, name }` | null), `remark_updated_at`, `grade_scale`, `options` (`academic_years`, `terms`, `exams` for the pickers) and `pdf_path`. The A4 PDF prints the overall remark box above the signatures.
 
-Errors: `404 STUDENT_NOT_FOUND`, `ENROLLMENT_NOT_FOUND`, `TERM_NOT_FOUND`, `EXAM_NOT_FOUND`, `SECTION_NOT_FOUND`, `CHILD_NOT_FOUND`; the PDFs give `404 NO_PUBLISHED_RESULTS` when there is nothing to print.
+Errors: `403 NOT_CLASS_TEACHER` (teacher routes restricted to the section's class teacher), `404 STUDENT_NOT_FOUND`, `ENROLLMENT_NOT_FOUND`, `TERM_NOT_FOUND`, `EXAM_NOT_FOUND`, `SECTION_NOT_FOUND`, `CHILD_NOT_FOUND`; the PDFs and remark/sign scope checks give `404 NO_PUBLISHED_RESULTS` when nothing is published yet.
 
 ## Online tests and quizzes (3.7)
 
@@ -1198,7 +1261,7 @@ The school office posts image banners (events, holidays, notices) in the admin w
 | Call                         | Use                                                                                                                                                                                                 |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /mobile/teacher/banner` | Alerts first, then the school banners with `code: "SCHOOL_BANNER"`, `image_url`, `thumbnail_url` and `action` (`link` with `params.url`, or `home`)                                                 |
-| `GET /mobile/parent/banner`  | The school banners for parents, same item shape                                                                                                                                                     |
+| `GET /mobile/parent/banner`  | Holiday, unread notification alerts (`UNREAD_ALERTS`) and school banners for parents, same item shape                                                                                             |
 | `/admin/app-banners`         | List (filters `state` live/scheduled/ended/paused, `audience`, search), `insights`, add, edit (`is_active: false` pauses), delete. Upload the image first with `POST /files` (purpose `app_banner`) |
 
 Image links are signed and expire in about an hour, so take them from a fresh call instead of caching them.
@@ -1607,6 +1670,8 @@ Error codes: `HOSTEL_NOT_FOUND`, `HOSTEL_BLOCK_NOT_FOUND`, `HOSTEL_FLOOR_NOT_FOU
 
 `GET /admin/hostel/rooms/:id` returns each bed with `occupant` (`admission_id`, `student_id`, `student_name`, `class_section`, `from_date`) or `null`.
 
+**Warden gender.** A boys hostel takes a male warden, a girls hostel a female warden, a mixed hostel anyone (gender from the staff record). Checked when a hostel sets `warden_user_id`, a block sets `incharge_user_id`, or the hostel `gender` changes while a warden is set: `400 HOSTEL_WARDEN_GENDER_MISMATCH` with the field in `errors` ("A male warden cannot be assigned to a girls hostel"). The warden picker uses `GET /admin/users?role=WARDEN&gender=male|female`; each user row now has `gender` (from the staff record, `null` for non-staff).
+
 ### Applications, admission, beds and checkout
 
 Flow: application (`pending` → `approved` / `waitlisted` / `rejected` / `cancelled`) → admission (`admission_no` `HST-2026-0001`, optional straight into a bed) → allocation, transfer, swap or vacate → checkout (clearance checklist) → `checked_out`. An application is optional; an approved one is filled by sending `application_id` when admitting.
@@ -1628,6 +1693,7 @@ Flow: application (`pending` → `approved` / `waitlisted` / `rejected` / `cance
 | `GET /admin/hostel/checkouts`, `GET .../checkouts/:id`                                                   | With `items` and `pending_items`                                                                                                                    |
 | `PATCH /admin/hostel/checkouts/:id/items/:code` `{ status, amount?, note? }`                             | `cleared`, `waived` or back to `pending`                                                                                                            |
 | `POST /admin/hostel/checkouts/:id/complete` / `cancel`                                                   | Complete only when nothing is pending: frees the bed, admission becomes `checked_out`                                                               |
+| `GET /admin/hostel/students?search=` | Admit picker (`hostel.allocate`, up to 20): one row per student; `hostel_admission_id` is set when already in the hostel (show "Already in hostel"), plus `application_id`, `application_status` |
 | `GET /admin/hostel/students/:studentId`                                                                  | Hostel tab of the student profile: `current` and `history`                                                                                          |
 | `GET /admin/hostel/audit-log`                                                                            | Who did what (filters `entity`, `student_id`, `from`, `to`)                                                                                         |
 
@@ -1657,6 +1723,7 @@ For `WARDEN` and `ASSISTANT_WARDEN`. Same services and shapes as the admin calls
 | `GET/POST /mobile/teacher/hostel/leaves`, `GET .../leaves/:id`, `POST .../leaves/:id/{approve\|reject\|cancel}`                                 | Leave and outing                                                  |
 | `POST /mobile/teacher/hostel/passes/check`, `POST .../passes/:id/{out\|in}`                                                                     | Hostel gate                                                       |
 | `GET/POST /mobile/teacher/hostel/visits`, `POST .../visits/:id/out`, `GET .../visitors/lookup`, `GET .../students/:studentId/approved-visitors` | Visitors                                                          |
+| `GET/POST /mobile/teacher/hostel/blocklist`, `DELETE .../blocklist/:id` | Blocked members (`hostel.visitor` to view, `hostel.manage` to add or remove; `409 HOSTEL_ALREADY_BLOCKED`) |
 
 ### Roll call, leave, hostel passes and visitors
 
@@ -1771,10 +1838,10 @@ Every call below exists under `/admin/hostel/...` (admin web) and, unless marked
 | `GET health` (filters `status`, `kind`, `admission_id`, `in_sick_bay`), `GET health/:id`                                                              | Health log                                               |
 | `POST health` `{ admission_id, kind, symptoms, temperature?, action_taken?, doctor_name?, hospital_visit?, sick_bay?, notify_parent (default true) }` | Record; parents get `HOSTEL_HEALTH` (push, SMS fallback) |
 | `PATCH health/:id`, `POST health/:id/discharge`, `POST health/:id/close`                                                                              | Update, leave the sick bay, close                        |
-| `GET/POST medications`, `POST medications/:id/stop`                                                                                                   | Medication plans (`times` as `HH:mm`)                    |
+| `GET/POST medications`, `POST medications/:id/stop`                                                                                                   | Medication plans (`times` as `HH:mm`); add and stop are office only, the Staff app gets `403 HOSTEL_MEDICATION_ADMIN_ONLY`                    |
 | `GET medications/due?hostel_id&date`, `POST medications/:id/doses` `{ dose_date, dose_time, status given\|missed\|refused, note? }`                   | Medication round                                         |
 
-Students in the sick bay are suggested `sick` in today's roll call.
+Each recorded dose sends `HOSTEL_MEDICATION_DOSE` (`student_name`, `medicine`, `status`, `time`, `date`) to the parents and to ADMIN and PRINCIPAL. Students in the sick bay are suggested `sick` in today's roll call.
 
 **Laundry** (`hostel.laundry`): `GET laundry`, `GET laundry/missing`, `GET laundry/:id`, `POST laundry` `{ hostel_id, collected_on?, vendor_name?, items: [{ admission_id, items_given }] }` (`HLB-2026-0001`), `PUT laundry/:id/items`, `POST laundry/:id/sent`, `POST laundry/:id/returned` `{ items: [{ admission_id, items_returned, missing_note? }] }` (residents left out got everything back), `POST laundry/:id/close`.
 
@@ -1794,9 +1861,9 @@ Students in the sick bay are suggested `sick` in today's roll call.
 
 | Call                                                                                                                                       | Purpose                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `GET/POST study/schedules`, `PATCH/DELETE study/schedules/:id`                                                                             | Study sessions for a hostel, block or hall, by weekday                                           |
+| `GET/POST study/schedules`, `PATCH/DELETE study/schedules/:id`                                                                             | Study sessions for a hostel, block or hall, by weekday (Staff app `POST`/`PATCH` need `hostel.study_hall`; no delete)                                           |
 | `GET study/today`, `GET study/sheet?schedule_id&date`, `POST study/mark`                                                                   | Study attendance (`present`, `absent`, `late`, `excused`; students away are suggested `excused`) |
-| `GET study/report` (admin), `GET admissions/:id/study` (Staff app: `study/residents/:id`)                                                  | Attendance percent per resident, one resident's history                                          |
+| `GET study/report` (admin), `GET admissions/:id/study` (Staff app: `study/residents/:id`)                                                  | Attendance percent per resident (default sort `class`: class, section, name ascending; also `name`, `percent`, `absent`, `sessions`; rows carry `class_name`, `section_name`), one resident's history                                          |
 | `GET/POST study/halls`, `PATCH/DELETE study/halls/:id`, `GET study/halls/:id/seats`                                                        | Halls; capacity creates seats `S1..Sn`                                                           |
 | `POST study/halls/:id/allocate` `{ seat_id, admission_id }`, `POST study/seat-allocations/:id/release`, `POST study/halls/:id/auto-assign` | Seats (auto-assign is admin only)                                                                |
 
@@ -2071,6 +2138,16 @@ Notifications (push, category `announcement`, data `event_id`): `EVENT_PUBLISHED
 
 Office: `GET /admin/events` (month view with `from` / `to`; `status`, `class_id`, `upcoming`, search; sort `event_date`, `title`), `GET /admin/events/insights`, `POST /admin/events` (`publish: true` to tell parents now), `GET`/`PATCH`/`DELETE /admin/events/{id}`, `POST .../publish`, `POST .../cancel` `{ reason }`, and `GET .../responses` (every invited student with `response` or `no_response`, who replied and when, parent mobile; filters `response`, `class_id`, search). Each event has `counts` (`invited`, `attending`, `not_attending`, `maybe`, `no_response`). Permissions `events.view` and `events.manage` (Principal, AO; school admin has all).
 
+**Staff invitations.** `invite_staff: true` (default `false`) on create or edit also invites the teaching staff: users with an active staff record (`active` or `on_leave`) holding the Teacher, HOD or Principal role. Bus crew and other non-teaching roles are not invited. Each event then has `staff_counts` (same shape as `counts`, `invited` = staff invited; `null` when `invite_staff` is false). `GET /admin/events/{id}/staff-responses` (`events.view`) lists every invited staff member: `staff { id, name }` (staff id), `employee_no`, `designation`, `response` (or `no_response`), `responded_at`, `mobile`; filters `response`, search (name, employee number, mobile); empty when staff are not invited. Staff get the same `EVENT_*` notifications as parents (a staff member who is also a parent gets one), the reply reminder only when they have not replied. Turning `invite_staff` on for a published event sends `EVENT_PUBLISHED` to the staff only.
+
+Teacher app (Module 10, Academic Calendar & Holidays; Teacher, HOD, Principal):
+
+| Call                                   | Screen                                                                                                                                                                                                      |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /mobile/teacher/events?from=&to=` | Events with `invite_staff` in the current year, newest date first. `search`, `page`, `limit`. Each has `my_response` (null until replied), `responded_at`, `rsvp_open`, `status` and `cancel_reason`        |
+| `GET /mobile/teacher/events/{id}`      | One event; 404 `EVENT_NOT_FOUND` when staff are not invited                                                                                                                                                 |
+| `PUT /mobile/teacher/events/{id}/rsvp` | `{ "response": "attending" }` (`attending`, `not_attending`, `maybe`), one reply per person, change it until the deadline. 409 `EVENT_NOT_INVITED`, `EVENT_RSVP_CLOSED`, `EVENT_CANCELLED`, `EVENT_NO_RSVP` |
+
 ## Online classes (teacher + parent)
 
 A teacher creates a Google Meet link themselves (outside the app), schedules an online class around it and shares it with a section or chosen students. The app shows a Join button that opens the link externally; this API never creates, hosts or ends the meeting itself. Not connected to the Meetings module (Agora 1:1 video calls) or the admin Academics online-classes routes.
@@ -2090,6 +2167,19 @@ Teacher app (Module 15, Online Classes):
 Parent app (Module 12, Online Classes): `GET /mobile/parent/children/{id}/online-classes` lists every online class shared for that child, newest first, with `teacher`, `scheduled_at`, `link_status`, `meet_link` (null until ready) and `status`/`cancel_reason`. The app opens `meet_link` externally (`url_launcher`) on Join; hide the button while `link_status` is `pending`.
 
 **Notifications** (push, category `meeting`, `data.screen = "online_class"`, `data.class_id`): `ONLINE_CLASS_SCHEDULED` when shared with a link ready, or `ONLINE_CLASS_SCHEDULED_PENDING` when shared without one yet (two template variants were chosen over one conditional template so each message reads naturally without an awkward "link pending" clause bolted onto a "join now" sentence). `ONLINE_CLASS_LINK_READY` when a pending link is added. `ONLINE_CLASS_REMINDER_TOMORROW` exactly 24 hours before `scheduled_at`, and `ONLINE_CLASS_REMINDER_SOON` exactly 15 minutes before; both fire regardless of `link_status` (a reminder about today's class is still useful even if the link is not ready yet — the app just hides Join). `ONLINE_CLASS_CANCELLED` on cancel. The `online-class-reminders` job runs every 10 minutes and claims each reminder column before sending, so a class is reminded at most once per reminder type even if two runs overlap.
+
+## HOD dashboard (teacher app)
+
+One global HOD per school today (not department-scoped — `staff.department` is a free-text field, not a structured entity, and only one HOD account is ever seeded). The dashboard is school-wide: every teacher, every section, every student.
+
+Teacher app (Module 16, HOD Dashboard), `@RequireRoles(HOD)`:
+
+| Call                                               | What it does                                                                                                                                                 |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /mobile/teacher/hod/dashboard`                | Teachers present/absent/late/on-leave today (from the staff attendance board), classes with attendance not yet marked today, leave requests waiting on this HOD, school-wide below-average and top-performing students (current year's published exams, top/bottom 10 each), every teacher's workload (scheduled/assigned periods a week, from `admin/timetable/workload`), and the HOD's own timetable (since an HOD still teaches) |
+| `POST /mobile/teacher/hod/approvals/{id}/decision` | `{ status: 'approved'\|'rejected', note? }`. Same `StaffLeaveService.decide()` the admin app uses; an HOD approval moves the request to `pending_principal`, a final approver (principal) closes it. 409 `LEAVE_NOT_PENDING`; 403 `OWN_LEAVE`, `NOT_APPROVER`                                                           |
+
+No new tables, no new permission: this reuses `AttendanceService`, `StaffAttendanceService`, `StaffLeaveService` and `TimetableService` as-is. No web screen — this is a quick-glance, quick-approve mobile dashboard, not an admin configuration surface.
 
 ## Chat (teacher and parent)
 
@@ -2410,7 +2500,7 @@ Every push (OneSignal `additionalData`) has `category`, `template` and `notifica
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `chat`                             | CHAT_MESSAGE                                                                                                                                                                                                                                                                                                                                                                    | `thread_id`                                                                                                                                                                     | the chat thread                                                                                                                                      |
 | `meeting`                          | MEETING_SCHEDULED, MEETING_REMINDER, MEETING_ENDING, MEETING_CANCELLED, MEETING_NOTES_SHARED                                                                                                                                                                                                                                                                                    | `meeting_id`, `student_id`                                                                                                                                                      | the meeting                                                                                                                                          |
-| `approval`                         | LEAVE_APPROVAL_NEEDED (staff leave waiting for me), STUDENT_LEAVE_REQUEST (parent leave for my class), SUBSTITUTE_ASSIGNED, CLASS_COMBINED                                                                                                                                                                                                                                      | `leave_id` and `student_id` for leaves; `on_date` (YYYY-MM-DD), `section_id` for proxies                                                                                        | the teacher Inbox                                                                                                                                    |
+| `approval`                         | LEAVE_APPROVAL_NEEDED (staff leave waiting for me), STUDENT_LEAVE_REQUEST (parent leave for my class), SUBSTITUTE_ASSIGNED, SUBSTITUTE_DECLINED (AO and principal), CLASS_COMBINED                                                                                                                                                                                                                                   | `leave_id` and `student_id` for leaves; `on_date` (YYYY-MM-DD), `section_id` for proxies                                                                                        | the teacher Inbox                                                                                                                                    |
 | `attendance`                       | STUDENT_ABSENT (`session`), LEAVE_STATUS (`leave_id`), STAFF_LEAVE_STATUS (`leave_id`)                                                                                                                                                                                                                                                                                          | `student_id` for parent pushes                                                                                                                                                  | attendance                                                                                                                                           |
 | `diary`                            | DIARY_POSTED, DIARY_REJECTED                                                                                                                                                                                                                                                                                                                                                    | `entry_id` where present                                                                                                                                                        | diary                                                                                                                                                |
 | `fees`                             | FEE_DUE, FEE_DUE_SOON, FEE_OVERDUE, FEE_PAYMENT_RECEIVED, FEE_LATE_FEE, FEE_FINE_CHARGED, FEE_REFUND_PAID, FEE_PAYMENT_REVERSED, FEE_DUE_DATE_CHANGED                                                                                                                                                                                                                           | `student_id`                                                                                                                                                                    | fees                                                                                                                                                 |
@@ -2434,6 +2524,8 @@ Everything is under `/admin/inventory/*` (Swagger tag `Admin · Inventory`). Per
 **Assets.** `POST assets` registers one or more identical assets (`quantity`, `serial_nos`), each with its own tag `TZMS-AST-000001`. `status` is `in_store`, `allocated`, `in_maintenance`, `lost` or `disposed`; `GET assets?status=in_store,in_maintenance` takes several values separated by commas. Each asset carries `book_value` (straight-line or written-down depreciation, set in `settings`), `warranty_state` and `current_allocation`. `PATCH assets/{id}` can clear `purchase_date`, `warranty_until` and `amc_until` with `null`. `GET assets/{id}/history` is the full event trail. `GET assets/lookup?code=` finds an asset by tag or serial number (for scanners), `GET assets/labels` returns a PDF of Code 128 tag labels, and `POST assets/import` (multipart `file`, `mode=validate|import`) reads the Excel template from `GET assets/import/template`; each report row has `asset_tags` and `asset_ids`. Dates must be real calendar dates (`YYYY-MM-DD` or `DD-MM-YYYY`); anything else is reported on that row.
 
 **Allocation.** `POST allocations` assigns assets to a staff member (`user_id`), a department or a location, with an optional `expected_return_on`. `POST allocations/return` takes them back, optionally straight to maintenance. Staff see what they hold at `GET /me/assets` (each with `allocated_on`, `expected_return_on`, `overdue`, `days_overdue`, `acknowledged_at` and the store keeper's `remarks`), what they returned at `GET /me/assets/history` (last 50, with `returned_on` and `return_condition`), and confirm receipt with `POST /me/assets/{allocationId}/acknowledge` (409 when already confirmed, 404 for someone else's). These work in every app; a parent gets an empty list. Asset pushes (`category: inventory`) carry `role: driver` for drivers and attendants and `role: staff` for everyone else, so the tap opens the right app; `INVENTORY_ASSET_ASSIGNED` and `INVENTORY_RETURN_DUE` open My assets. A staff member who still holds assets cannot be marked resigned or deleted (409 `ASSETS_PENDING`).
+
+**Lost reports.** A staff member reports an asset they hold as lost with `POST /me/assets/{allocationId}/report-lost` (body `{ note }`, 3–255 characters; 200 `Reported to the office`, returns the `MyAssetDto`). The asset stays allocated; the allocation gets `lost_reported_at` and `lost_report_note` (also on `GET /me/assets`, on `AllocationDto` and on `AssetDto.current_allocation`), the history gets a `reported_lost` event, and the store keeper and admin get `INVENTORY_ASSET_REPORTED_LOST` (`asset_id`). Errors: 404 `ALLOCATION_NOT_FOUND` (not theirs), 409 `ALLOCATION_CLOSED` (returned), `LOST_ALREADY_REPORTED`, `ASSET_LOST` (the office already marked it lost). The office then either marks it lost with `POST assets/{id}/lost` (closes the allocation, which ends the report) or answers **Not lost** with `POST assets/{id}/lost-report/clear` (`inventory.manage`; clears the two fields and logs `found` with note "Not lost"; 409 `LOST_NOT_REPORTED` when there is no report). `GET assets?reported_lost=true` lists the reported ones and `GET assets/insights` counts them in `reported_lost`.
 
 **Transfers and disposals.** `POST transfers` and `POST disposals` create requests; when approvals are on in `settings`, someone with `inventory.approve` calls `.../approve` or `.../reject`. An allocated asset must be returned before it is disposed of (`ASSET_ALLOCATED`). While a transfer is open, the asset cannot be allocated, marked lost or sent for disposal (`ASSET_IN_TRANSFER`); approve, reject or cancel the transfer first.
 
@@ -2658,6 +2750,14 @@ Everything is under `/admin/grievances/*` (Swagger tag `Admin · Grievances`). P
 - `POST /admin/grievances/:id/notes`: Post an update or confidential internal note to the investigation log.
 - `POST /admin/grievances/:id/resolve`: Resolve the grievance with final summary and optional notification.
 - `POST /admin/grievances/:id/escalate`: Escalate ticket directly to Principal review with mandatory justification.
+
+### Raise a concern (parent app)
+
+`/mobile/parent/grievances/*` (Swagger tag `Mobile · Parent · Module 13: Raise a Concern`). Role: Parent. Reuses the same `Grievance` entity and timeline as the admin board; a concern a parent raises shows up in the admin Grievances list immediately with `complainant_type: parent`.
+
+- `GET /mobile/parent/grievances`: My own concerns, paginated, newest first. Optional `status` filter. Scoped to the signed-in parent (`complainant_user_id`) — never another parent's tickets.
+- `GET /mobile/parent/grievances/:id`: One of my concerns with its public status timeline (`submitted` → `acknowledged` → `in_progress`/`action_taken` → `resolved`/`closed`, or `reopened`/`escalated`). Confidential internal investigation notes are never included. `404 GRIEVANCE_NOT_FOUND` if it is not mine.
+- `POST /mobile/parent/grievances`: Raise a concern — `category`, optional `subcategory`, optional `priority` (defaults `medium`), optional `student_id` (validated as one of my own children, `404 CHILD_NOT_FOUND` otherwise), `subject`, `description`. Always `complainant_type: parent`, never anonymous. Notifies Admin/Principal/AO on creation and the parent (push) when the ticket is resolved.
 
 ## Alumni records (admin web)
 

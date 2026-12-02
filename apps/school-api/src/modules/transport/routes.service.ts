@@ -665,7 +665,7 @@ export class RoutesService {
        LEFT JOIN LATERAL (
          SELECT gd.name, gd.mobile FROM student_guardians sg
          JOIN guardians gd ON gd.id = sg.guardian_id AND gd.deleted_at IS NULL
-         WHERE sg.student_id = s.id ORDER BY sg.is_primary DESC, sg.id LIMIT 1
+         WHERE sg.student_id = s.id ORDER BY sg.is_primary DESC, (COALESCE(gd.mobile, '') <> '') DESC, sg.id LIMIT 1
        ) g ON true
        WHERE t.school_id = $1 AND t.route_id = $2 AND t.deleted_at IS NULL
        ORDER BY s.first_name, s.last_name`,
@@ -934,7 +934,14 @@ export class RoutesService {
     return riders.filter((row) => {
       if (query.ride === 'morning' && !ridesTrip(row.mode, 'pickup')) return false;
       if (query.ride === 'evening' && !ridesTrip(row.mode, 'drop')) return false;
-      const text = [row.full_name, row.admission_no, ...row.parents.map((parent) => parent.mobile)]
+      const text = [
+        row.full_name,
+        row.admission_no,
+        row.class_section ?? '',
+        row.stop.name,
+        row.drop_stop?.name ?? '',
+        ...row.parents.flatMap((parent) => [parent.name, parent.mobile]),
+      ]
         .join(' ')
         .toLowerCase();
       return words.every((word) => text.includes(word));

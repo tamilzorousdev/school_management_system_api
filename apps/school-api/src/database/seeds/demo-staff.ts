@@ -259,6 +259,20 @@ const STAFF: DemoStaff[] = [
       ['B.Ed.', null, 2019],
     ],
   },
+  {
+    mobile: '9000000029',
+    type: 'non_teaching',
+    designation: 'Academic Coordinator',
+    department: 'Administration',
+    gender: 'female',
+    joined: '2015-06-01',
+    prior: 5,
+    degrees: [
+      ['M.Sc.', 'Chemistry', 2009],
+      ['M.Ed.', null, 2011],
+    ],
+    bank: ['Indian Bank', 'IDIB000A045', '6012345729'],
+  },
 ];
 
 const ASSIGNMENTS: Record<string, Record<string, string>> = {
