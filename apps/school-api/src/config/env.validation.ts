@@ -432,6 +432,30 @@ export class EnvironmentVariables {
   @Min(0)
   @Max(10)
   QUEUE_MAX_RETRIES: number = 3;
+
+  @IsOptional()
+  @IsString()
+  MOBILE_MIN_VERSION?: string;
+
+  @IsOptional()
+  @IsString()
+  MOBILE_MIN_VERSION_ANDROID?: string;
+
+  @IsOptional()
+  @IsString()
+  MOBILE_MIN_VERSION_IOS?: string;
+
+  @IsOptional()
+  @IsString()
+  MOBILE_LATEST_VERSION?: string;
+
+  @IsOptional()
+  @IsString()
+  MOBILE_ANDROID_STORE_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  MOBILE_IOS_STORE_URL?: string;
 }
 
 export function validate(config: Record<string, unknown>): EnvironmentVariables {

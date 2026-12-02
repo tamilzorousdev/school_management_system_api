@@ -73,7 +73,7 @@ export class HostelSafetyController {
   }
 
   @Post('sos')
-  @RequirePermissions(PERMISSIONS.HOSTEL_VIEW)
+  @RequirePermissions(PERMISSIONS.HOSTEL_SOS)
   @ResponseMessage('Alert raised')
   @ApiOperation({
     summary: 'Raise an emergency alert or start a drill',
@@ -192,7 +192,7 @@ export class MobileHostelSafetyController {
   }
 
   @Post('sos')
-  @RequirePermissions(PERMISSIONS.HOSTEL_VIEW)
+  @RequirePermissions(PERMISSIONS.HOSTEL_SOS)
   @ResponseMessage('Alert raised')
   @ApiOperation({ summary: 'SOS button: raise an emergency alert or start a drill' })
   @ApiEnvelope(SosDetailDto, { status: HttpStatus.CREATED })

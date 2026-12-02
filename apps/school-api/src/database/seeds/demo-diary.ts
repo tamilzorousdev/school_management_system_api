@@ -25,7 +25,7 @@ export async function seedDemoDiary(manager: EntityManager, school: School): Pro
     return;
   }
 
-  // Find teachers: Priya Venkatesh (Maths / Teacher), Arun Prakash (Science / Teacher), Admin
+  // Find teachers: Priya Arul (Maths / Teacher), Arun Prakash (Science / Teacher), Admin
   const teachers: { id: number; name: string; mobile: string }[] = await manager.query(
     `SELECT u.id, u.name, u.mobile FROM users u
      JOIN user_roles ur ON ur.user_id = u.id

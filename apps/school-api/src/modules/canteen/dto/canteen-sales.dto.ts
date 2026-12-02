@@ -494,7 +494,7 @@ export class PaymentQueryDto extends ListQueryDto {
   @ApiPropertyOptional({ enum: PAYMENT_MODES }) @IsOptional() @IsIn(PAYMENT_MODES) mode?: PaymentMode;
   @ApiPropertyOptional({ example: false })
   @IsOptional()
-  @Transform(({ value }) => toBoolean(value))
+  @Transform(toBoolean)
   @IsBoolean()
   is_refund?: boolean;
 }

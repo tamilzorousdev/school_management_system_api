@@ -373,17 +373,17 @@ export class HostelSafetyService {
 
   private async summary(schoolId: number, id: number): Promise<SosDto> {
     const [row] = await this.dataSource.query(
-      `SELECT e.id, e.sos_no, e.hostel_id, h.name AS hostel_name, e.kind, e.message, e.admission_id, e.is_drill,
-         e.notify_parents, e.status, ru.name AS raised_by_name, cu.name AS resolved_by_name, e.resolved_at,
-         e.resolution, e.created_at, ${STUDENT_COLUMNS}
-       FROM hostel_sos_events e
-       JOIN hostels h ON h.id = e.hostel_id
-       LEFT JOIN users ru ON ru.id = e.created_by
-       LEFT JOIN users cu ON cu.id = e.resolved_by
-       LEFT JOIN hostel_admissions ad ON ad.id = e.admission_id
+      `SELECT ev.id, ev.sos_no, ev.hostel_id, h.name AS hostel_name, ev.kind, ev.message, ev.admission_id, ev.is_drill,
+         ev.notify_parents, ev.status, ru.name AS raised_by_name, cu.name AS resolved_by_name, ev.resolved_at,
+         ev.resolution, ev.created_at, ${STUDENT_COLUMNS}
+       FROM hostel_sos_events ev
+       JOIN hostels h ON h.id = ev.hostel_id
+       LEFT JOIN users ru ON ru.id = ev.created_by
+       LEFT JOIN users cu ON cu.id = ev.resolved_by
+       LEFT JOIN hostel_admissions ad ON ad.id = ev.admission_id
        LEFT JOIN students s ON s.id = ad.student_id
        ${studentJoins('s')}
-       WHERE e.school_id = $1 AND e.id = $2 AND e.deleted_at IS NULL`,
+       WHERE ev.school_id = $1 AND ev.id = $2 AND ev.deleted_at IS NULL`,
       [schoolId, id],
     );
     if (!row) throw AppException.notFound('Alert not found', 'HOSTEL_SOS_NOT_FOUND');

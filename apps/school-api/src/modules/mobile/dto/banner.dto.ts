@@ -13,6 +13,8 @@ export const BANNER_CODES = [
   'COMBINED_CLASS_TODAY',
   'LEAVE_REQUESTS_PENDING',
   'STAFF_LEAVE_APPROVALS',
+  'HOMEWORK_TO_GRADE',
+  'MARKS_PENDING',
   'UNREAD_ALERTS',
   'SCHOOL_BANNER',
 ] as const;
@@ -26,6 +28,8 @@ export const BANNER_SCREENS = [
   'timetable',
   'student_leaves',
   'staff_leave_approvals',
+  'diary',
+  'exams',
   'notifications',
   'link',
 ] as const;
@@ -82,6 +86,20 @@ export class BannerDto {
   thumbnail_url?: string | null;
 }
 
+export class TeacherPendingWorkDto {
+  @ApiProperty({ example: 1, description: 'Class-teacher sections without today’s attendance' })
+  attendance_unmarked: number;
+
+  @ApiProperty({ example: 4, description: 'Submitted homework items waiting to be graded' })
+  homework_to_grade: number;
+
+  @ApiProperty({ example: 2, description: 'Student leave requests and staff leave approvals waiting' })
+  approvals: number;
+
+  @ApiProperty({ example: 3, description: 'Open exam subject sheets with pending marks' })
+  marks_pending: number;
+}
+
 export class BannerListDto {
   @ApiProperty({ example: '2026-11-04' })
   date: string;
@@ -91,4 +109,10 @@ export class BannerListDto {
     description: 'Most important first: critical, then warning, then info. Empty when all is well.',
   })
   banners: BannerDto[];
+
+  @ApiPropertyOptional({
+    type: TeacherPendingWorkDto,
+    description: 'Teacher home only: pending-work counts for the summary strip',
+  })
+  pending?: TeacherPendingWorkDto;
 }

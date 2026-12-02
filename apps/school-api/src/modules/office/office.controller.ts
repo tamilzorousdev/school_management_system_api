@@ -53,6 +53,8 @@ import {
 } from './dto/office.dto';
 import { OfficeTeachersDto, SectionTeachersDto, TeacherDetailDto } from './dto/office-teachers.dto';
 import { OfficeMonitorService } from './office-monitor.service';
+import { BannerService } from '../mobile/banner.service';
+import { BannerListDto } from '../mobile/dto/banner.dto';
 import { OfficeTeachersService } from './office-teachers.service';
 import { OfficeBusService } from './office-bus.service';
 import { OfficeDriverDto, SectionBusDto } from './dto/office-bus.dto';
@@ -364,7 +366,19 @@ export class MobileOfficeController {
     private readonly teachersService: OfficeTeachersService,
     private readonly busService: OfficeBusService,
     private readonly driverRatings: DriverRatingsService,
+    private readonly banner: BannerService,
   ) {}
+
+  @Get('banner')
+  @ApiTags(OFFICE_MODULE_TAGS.MODULE_1)
+  @ApiOperation({
+    summary: 'Alert and image banners for the Office (AO) app home screen',
+    description: 'Holiday, check-in pending, unread notification alerts and school staff banners.',
+  })
+  @ApiEnvelope(BannerListDto)
+  banners(@CurrentUser() user: AuthUser) {
+    return this.banner.office(user.school_id!, user);
+  }
 
   @Get('home')
   @ApiTags(OFFICE_MODULE_TAGS.MODULE_1)

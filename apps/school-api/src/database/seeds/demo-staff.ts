@@ -213,6 +213,66 @@ const STAFF: DemoStaff[] = [
     ],
     bank: ['Bank of Baroda', 'BARB0CHENNA', '29870100012345'],
   },
+  {
+    mobile: '9000000025',
+    type: 'teaching',
+    designation: 'BT Assistant and Hostel Warden',
+    department: 'Science',
+    gender: 'male',
+    joined: '2018-06-04',
+    prior: 3,
+    degrees: [
+      ['M.Sc.', 'Chemistry', 2013],
+      ['B.Ed.', null, 2014],
+    ],
+  },
+  {
+    mobile: '9000000026',
+    type: 'non_teaching',
+    designation: 'Hostel Warden',
+    department: 'Hostel',
+    gender: 'female',
+    joined: '2020-06-01',
+    prior: 2,
+    degrees: [['B.A.', 'Sociology', 2010]],
+  },
+  {
+    mobile: '9000000027',
+    type: 'non_teaching',
+    designation: 'Academic Officer and Hostel Warden',
+    department: 'Administration',
+    gender: 'male',
+    joined: '2016-06-06',
+    prior: 6,
+    degrees: [['M.A.', 'English', 2008]],
+  },
+  {
+    mobile: '9000000028',
+    type: 'teaching',
+    designation: 'BT Assistant and Assistant Warden',
+    department: 'Mathematics',
+    gender: 'female',
+    joined: '2021-06-07',
+    prior: 1,
+    degrees: [
+      ['M.Sc.', 'Mathematics', 2018],
+      ['B.Ed.', null, 2019],
+    ],
+  },
+  {
+    mobile: '9000000029',
+    type: 'non_teaching',
+    designation: 'Academic Coordinator',
+    department: 'Administration',
+    gender: 'female',
+    joined: '2015-06-01',
+    prior: 5,
+    degrees: [
+      ['M.Sc.', 'Chemistry', 2009],
+      ['M.Ed.', null, 2011],
+    ],
+    bank: ['Indian Bank', 'IDIB000A045', '6012345729'],
+  },
 ];
 
 const ASSIGNMENTS: Record<string, Record<string, string>> = {
@@ -243,7 +303,14 @@ const ASSIGNMENTS: Record<string, Record<string, string>> = {
     CS: '9000000405',
     PE: '9000000404',
   },
-  '7-B': { MATH: '9000000001', SCI: '9000000006', ENG: '9000000402', TAM: '9000000401', PE: '9000000404' },
+  '7-B': {
+    MATH: '9000000001',
+    SCI: '9000000006',
+    ENG: '9000000402',
+    TAM: '9000000401',
+    CS: '9000000025',
+    PE: '9000000404',
+  },
   '8-A': {
     MATH: '9000000004',
     ENG: '9000000402',
@@ -252,7 +319,13 @@ const ASSIGNMENTS: Record<string, Record<string, string>> = {
     PE: '9000000404',
     HIN: '9000000406',
   },
-  '8-B': { ENG: '9000000402', TAM: '9000000401', PE: '9000000404' },
+  '8-B': {
+    MATH: '9000000028',
+    SCI: '9000000025',
+    ENG: '9000000402',
+    TAM: '9000000401',
+    PE: '9000000404',
+  },
 };
 
 const DOCUMENTS: Record<string, [StaffDocumentType, VerificationStatus, string | null][]> = {

@@ -97,6 +97,7 @@ export const PERMISSIONS = {
   HOSTEL_COMPLAINT: 'hostel.complaint',
   HOSTEL_MAINTENANCE: 'hostel.maintenance',
   HOSTEL_INVENTORY: 'hostel.inventory',
+  HOSTEL_SOS: 'hostel.sos',
   CANTEEN_VIEW: 'canteen.view',
   CANTEEN_MANAGE: 'canteen.manage',
   CANTEEN_ORDER: 'canteen.order',
@@ -372,6 +373,7 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   { code: PERMISSIONS.HOSTEL_LOCKER, name: 'Hostel student lockers', group: 'Hostel' },
   { code: PERMISSIONS.HOSTEL_MEDICAL, name: 'Hostel health log, sick bay and medication', group: 'Hostel' },
   { code: PERMISSIONS.HOSTEL_LAUNDRY, name: 'Hostel laundry batches', group: 'Hostel' },
+  { code: PERMISSIONS.HOSTEL_SOS, name: 'Raise hostel emergency alerts (SOS) and start drills', group: 'Hostel' },
   {
     code: PERMISSIONS.CANTEEN_VIEW,
     name: 'See the canteen dashboard, menu, diners, orders, stock, staff and feedback',
@@ -411,6 +413,8 @@ export const ROLES = {
   LIBRARIAN: 'LIBRARIAN',
   GATE_INCHARGE: 'GATE_INCHARGE',
   STORE_KEEPER: 'STORE_KEEPER',
+  CANTEEN_MANAGER: 'CANTEEN_MANAGER',
+  CANTEEN_CASHIER: 'CANTEEN_CASHIER',
   WARDEN: 'WARDEN',
   ASSISTANT_WARDEN: 'ASSISTANT_WARDEN',
 } as const;
@@ -508,6 +512,8 @@ export const ROLE_CATALOG: RoleDefinition[] = [
       PERMISSIONS.ALUMNI_MANAGE,
       PERMISSIONS.HOSTEL_VIEW,
       PERMISSIONS.HOSTEL_LEAVE_APPROVE,
+      PERMISSIONS.CANTEEN_VIEW,
+      PERMISSIONS.CANTEEN_REPORTS,
       PERMISSIONS.HOSTEL_REPORTS,
     ],
   },
@@ -598,6 +604,9 @@ export const ROLE_CATALOG: RoleDefinition[] = [
       PERMISSIONS.ANNOUNCEMENTS_VIEW,
       PERMISSIONS.HOSTEL_VIEW,
       PERMISSIONS.HOSTEL_FEES,
+      PERMISSIONS.CANTEEN_VIEW,
+      PERMISSIONS.CANTEEN_WALLET,
+      PERMISSIONS.CANTEEN_REPORTS,
     ],
   },
   {
@@ -652,6 +661,38 @@ export const ROLE_CATALOG: RoleDefinition[] = [
     ],
   },
   {
+    code: ROLES.CANTEEN_MANAGER,
+    name: 'Canteen manager',
+    description:
+      'Runs the school canteen in the admin web: menu and daily menu, meal cards, orders and billing, wallets, kitchen, tables, stock and purchases, canteen staff, feedback and reports.',
+    app: 'admin',
+    permissions: [
+      PERMISSIONS.CANTEEN_VIEW,
+      PERMISSIONS.CANTEEN_MANAGE,
+      PERMISSIONS.CANTEEN_ORDER,
+      PERMISSIONS.CANTEEN_WALLET,
+      PERMISSIONS.CANTEEN_STOCK,
+      PERMISSIONS.CANTEEN_REPORTS,
+      PERMISSIONS.SCHOOLS_VIEW,
+      PERMISSIONS.STUDENTS_VIEW,
+      PERMISSIONS.STAFF_VIEW,
+      PERMISSIONS.NOTIFICATIONS_VIEW,
+    ],
+  },
+  {
+    code: ROLES.CANTEEN_CASHIER,
+    name: 'Canteen cashier',
+    description: 'Works the canteen counter in the admin web: takes orders, issues tokens, bills and tops up wallets.',
+    app: 'admin',
+    permissions: [
+      PERMISSIONS.CANTEEN_VIEW,
+      PERMISSIONS.CANTEEN_ORDER,
+      PERMISSIONS.CANTEEN_WALLET,
+      PERMISSIONS.SCHOOLS_VIEW,
+      PERMISSIONS.NOTIFICATIONS_VIEW,
+    ],
+  },
+  {
     code: ROLES.HOD,
     name: 'Head of department',
     description: 'Teacher who also approves leave for the department.',
@@ -702,6 +743,7 @@ export const ROLE_CATALOG: RoleDefinition[] = [
     app: 'staff',
     permissions: [
       PERMISSIONS.HOSTEL_VIEW,
+      PERMISSIONS.HOSTEL_SOS,
       PERMISSIONS.HOSTEL_MANAGE,
       PERMISSIONS.HOSTEL_ALLOCATE,
       PERMISSIONS.HOSTEL_ATTENDANCE,
@@ -731,6 +773,7 @@ export const ROLE_CATALOG: RoleDefinition[] = [
     app: 'staff',
     permissions: [
       PERMISSIONS.HOSTEL_VIEW,
+      PERMISSIONS.HOSTEL_SOS,
       PERMISSIONS.HOSTEL_ATTENDANCE,
       PERMISSIONS.HOSTEL_PASS_OPERATE,
       PERMISSIONS.HOSTEL_VISITOR,

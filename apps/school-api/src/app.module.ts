@@ -36,6 +36,7 @@ import { EventsModule } from './modules/events/events.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { MobileModule } from './modules/mobile/mobile.module';
+import { OfficeShellModule } from './modules/office-shell/office-shell.module';
 import { SecurityModule } from './modules/security/security.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { CrewModule } from './modules/crew/crew.module';
@@ -120,6 +121,7 @@ import { HostelModule } from './modules/hostel/hostel.module';
     ChatModule,
     RealtimeModule,
     MobileModule,
+    OfficeShellModule,
     FleetModule,
     FleetOpsModule,
     GateModule,

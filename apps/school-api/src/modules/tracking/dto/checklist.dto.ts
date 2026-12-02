@@ -1,10 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsOptional } from 'class-validator';
 import { PaginationDto } from '@app/common';
 import { IsDateOnly } from '../../../shared/dates';
 import { RefDto } from '../../students/dto/student-response.dto';
 import { GuardianContactDto, ParentTransportDto } from '../../transport/dto/transport.dto';
 import { PASS_STATUSES, PassStatus } from '../../transport/entities/student-transport.entity';
-import { RIDER_STATUSES, RiderStatus, TRIP_FLAGS, TripFlag } from '../boarding.logic';
+import {
+  RIDER_STATUSES,
+  RiderStatus,
+  TRIP_FLAG_FILTERS,
+  TRIP_FLAGS,
+  TripFlag,
+  TripFlagFilter,
+} from '../boarding.logic';
 import { TRIP_KINDS, TRIP_STATUSES, TripKind, TripStatus } from '../entities/transport-trip.entity';
 import { BOARDING_METHODS, BoardingMethod } from '../entities/trip-boarding.entity';
 import { TripDto } from './tracking.dto';
@@ -148,6 +156,16 @@ export class BoardingHistoryQueryDto extends PaginationDto {
 
   @IsDateOnly('2026-11-17', true)
   to?: string;
+
+  @ApiPropertyOptional({
+    enum: TRIP_FLAG_FILTERS,
+    example: 'not_boarded',
+    description:
+      'not_boarded or not_alighted keeps only the trips that ended with that flag (the range may then be at most 366 days); any or no value lists every trip',
+  })
+  @IsOptional()
+  @IsIn(TRIP_FLAG_FILTERS)
+  flag?: TripFlagFilter;
 }
 
 export class BusBoardingDateQueryDto {

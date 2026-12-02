@@ -79,6 +79,11 @@ const HOLIDAYS: [string, string | null, string, HolidayType][] = [
   ['2027-04-14', null, 'Tamil New Year', 'holiday'],
 ];
 
+const CLASS_HOLIDAYS: [string, string | null, string, HolidayType, string[]][] = [
+  ['2026-12-03', '2026-12-04', 'Class 6 study leave', 'holiday', ['6']],
+  ['2026-12-10', null, 'Class 3 field trip', 'event', ['3']],
+];
+
 const FAMILIES: DemoFamily[] = [
   {
     parents: [
@@ -387,6 +392,18 @@ export async function seedDemoAcademics(manager: EntityManager, school: School):
   await manager.save(
     HOLIDAYS.map(([date, endDate, name, type]) =>
       manager.create(Holiday, { school_id: schoolId, date, end_date: endDate, name, type }),
+    ),
+  );
+  await manager.save(
+    CLASS_HOLIDAYS.map(([date, endDate, name, type, classNames]) =>
+      manager.create(Holiday, {
+        school_id: schoolId,
+        date,
+        end_date: endDate,
+        name,
+        type,
+        class_ids: classNames.map((className) => classes.get(className)!.id),
+      }),
     ),
   );
 

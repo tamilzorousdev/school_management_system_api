@@ -9,12 +9,14 @@ import {
   AddGrievanceNoteDto,
   AssignGrievanceDto,
   CreateGrievanceDto,
+  CreateParentGrievanceDto,
   EscalateGrievanceDto,
   GrievanceDetailDto,
   GrievanceInsightsDto,
   GrievanceItemDto,
   GrievanceQueryDto,
   GrievanceRefDto,
+  ParentGrievanceQueryDto,
   GrievanceTimelineItemDto,
   ResolveGrievanceDto,
   UpdateGrievanceStatusDto,
@@ -183,6 +185,70 @@ export class GrievancesService {
       avg_resolution_hours: avgResolutionHours,
       by_category: byCategory,
     };
+  }
+
+  async listForParent(
+    schoolId: number,
+    userId: number,
+    query: ParentGrievanceQueryDto,
+  ): Promise<Paginated<GrievanceItemDto>> {
+    const qb = this.grievances
+      .createQueryBuilder('g')
+      .where('g.school_id = :schoolId', { schoolId })
+      .andWhere('g.complainant_user_id = :userId', { userId });
+
+    if (query.status) {
+      qb.andWhere('g.status = :status', { status: query.status });
+    }
+
+    applySort(qb, query, {
+      sortable: { created_at: 'g.created_at', sla_due_at: 'g.sla_due_at' },
+      defaultSort: 'created_at',
+    });
+
+    qb.skip(offset(query.page, query.limit)).take(query.limit);
+    const [rows, total] = await qb.getManyAndCount();
+
+    const userIds = rows.map((row) => row.assigned_to_user_id).filter((id): id is number => Boolean(id));
+    const studentIds = rows.map((row) => row.student_id).filter((id): id is number => Boolean(id));
+
+    const [userMap, studentMap] = await Promise.all([
+      this.loadUserMap(userIds),
+      this.loadStudentMap(schoolId, studentIds),
+    ]);
+
+    const items = rows.map((row) => this.mapToItem(row, userMap, studentMap));
+    return paginate([items, total], query.page, query.limit);
+  }
+
+  async getForParent(schoolId: number, userId: number, id: number): Promise<GrievanceDetailDto> {
+    const grievance = await this.grievances.findOne({
+      where: { id, school_id: schoolId, complainant_user_id: userId },
+    });
+    if (!grievance) {
+      throw AppException.notFound('Grievance ticket not found', 'GRIEVANCE_NOT_FOUND');
+    }
+    const detail = await this.getById(schoolId, id);
+    return { ...detail, internal_notes: [], timeline: detail.timeline.filter((t) => !t.is_internal) };
+  }
+
+  async createForParent(schoolId: number, dto: CreateParentGrievanceDto, actor: AuthUser): Promise<GrievanceDetailDto> {
+    return this.create(
+      schoolId,
+      {
+        complainant_type: 'parent',
+        complainant_name: actor.name,
+        complainant_mobile: actor.mobile,
+        student_id: dto.student_id ?? null,
+        category: dto.category,
+        subcategory: dto.subcategory ?? null,
+        priority: dto.priority ?? 'medium',
+        is_anonymous: false,
+        subject: dto.subject,
+        description: dto.description,
+      },
+      actor,
+    );
   }
 
   async getById(schoolId: number, id: number): Promise<GrievanceDetailDto> {
