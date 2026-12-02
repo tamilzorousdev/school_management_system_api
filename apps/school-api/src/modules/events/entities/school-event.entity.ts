@@ -40,6 +40,9 @@ export class SchoolEvent extends SchoolScopedEntity {
   @Column({ type: 'boolean', default: true })
   rsvp_required: boolean;
 
+  @Column({ type: 'boolean', default: false })
+  invite_staff: boolean;
+
   @Column({ type: 'timestamptz', nullable: true })
   rsvp_deadline: Date | null;
 
@@ -108,4 +111,21 @@ export class EventRsvp {
 
   @UpdateDateColumn({ type: 'timestamptz' })
   updated_at: Date;
+}
+
+@Entity('event_staff_rsvps')
+@Index('UQ_event_staff_rsvps_user', ['event_id', 'user_id'], { unique: true })
+@Index('IDX_event_staff_rsvps_school_event', ['school_id', 'event_id'])
+export class EventStaffRsvp extends SchoolScopedEntity {
+  @Column({ type: 'int' })
+  event_id: number;
+
+  @Column({ type: 'int' })
+  user_id: number;
+
+  @Column({ type: 'varchar', length: 15 })
+  response: RsvpResponse;
+
+  @Column({ type: 'timestamptz' })
+  responded_at: Date;
 }

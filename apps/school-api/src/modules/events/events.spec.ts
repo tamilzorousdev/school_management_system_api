@@ -1,10 +1,13 @@
 import {
   dayBeforeAt,
   eventStart,
+  mergeUserIds,
   reminderDue,
   rsvpCounts,
   rsvpRefusal,
   scheduleErrors,
+  staffCounts,
+  staffRsvpRefusal,
   whenText,
 } from './events.logic';
 
@@ -103,5 +106,36 @@ describe('counts and checks', () => {
     expect(scheduleErrors({ event_date: '2026-12-12', start_time: '09:00', end_time: '12:00' }, today, IST)).toEqual(
       [],
     );
+  });
+});
+
+describe('staff invitations', () => {
+  const now = at('2026-12-01T10:00:00');
+
+  it('refuses staff replies when staff are not invited', () => {
+    expect(staffRsvpRefusal({ ...event, invite_staff: false }, now, IST)?.code).toBe('EVENT_NOT_INVITED');
+    expect(staffRsvpRefusal({ ...event, invite_staff: true }, now, IST)).toBeNull();
+  });
+
+  it('applies the parent reply rules to invited staff', () => {
+    const invited = { ...event, invite_staff: true };
+    expect(staffRsvpRefusal({ ...invited, status: 'cancelled' }, now, IST)?.code).toBe('EVENT_CANCELLED');
+    expect(staffRsvpRefusal({ ...invited, rsvp_required: false }, now, IST)?.code).toBe('EVENT_NO_RSVP');
+    expect(staffRsvpRefusal(invited, at('2026-12-12T09:01:00'), IST)?.code).toBe('EVENT_RSVP_CLOSED');
+  });
+
+  it('counts staff replies only when staff are invited', () => {
+    expect(staffCounts({ invite_staff: false }, 8, ['attending'])).toBeNull();
+    expect(staffCounts({ invite_staff: true }, 8, ['attending', 'maybe', 'maybe'])).toEqual({
+      invited: 8,
+      attending: 1,
+      not_attending: 0,
+      maybe: 2,
+      no_response: 5,
+    });
+  });
+
+  it('tells a teacher who is also a parent once', () => {
+    expect(mergeUserIds([4, 7], [7, 9], [])).toEqual([4, 7, 9]);
   });
 });

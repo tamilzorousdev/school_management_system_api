@@ -65,6 +65,10 @@ export class CurrentAllocationDto {
   @ApiProperty({ nullable: true, type: String }) expected_return_on: string | null;
   @ApiProperty({ nullable: true, type: Date }) acknowledged_at: Date | null;
   @ApiProperty({ example: false, description: 'Past the expected return date' }) overdue: boolean;
+  @ApiProperty({ nullable: true, type: Date, description: 'When the staff member reported it lost' })
+  lost_reported_at: Date | null;
+  @ApiProperty({ nullable: true, type: String, example: 'Left it on the school bus' })
+  lost_report_note: string | null;
 }
 
 export class AssetDto {
@@ -137,6 +141,11 @@ export class AssetQueryDto extends ListQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() vendor_id?: number;
   @ApiPropertyOptional({ enum: WARRANTY_STATES }) @IsOptional() @IsIn(WARRANTY_STATES) warranty?: WarrantyState;
   @ApiPropertyOptional({ enum: FUNDING_SOURCES }) @IsOptional() @IsIn(FUNDING_SOURCES) funding_source?: FundingSource;
+  @ApiPropertyOptional({ description: 'Reported lost by the staff member and waiting for the office' })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  reported_lost?: boolean;
 }
 
 export class AssetInsightsDto {
@@ -151,6 +160,7 @@ export class AssetInsightsDto {
   @ApiProperty({ example: 9, description: 'Warranty or AMC ending within the alert days' }) warranty_expiring: number;
   @ApiProperty({ example: 3, description: 'Allocations past the expected return date' }) overdue_returns: number;
   @ApiProperty({ example: 5, description: 'Allocated to staff and not acknowledged' }) unacknowledged: number;
+  @ApiProperty({ example: 1, description: 'Reported lost by staff and waiting for the office' }) reported_lost: number;
 }
 
 export class AssetInputDto {
@@ -384,6 +394,10 @@ export class AllocationDto {
   @ApiProperty({ nullable: true, type: String }) allocated_by: string | null;
   @ApiProperty({ nullable: true, type: String }) returned_by: string | null;
   @ApiProperty({ nullable: true, type: String }) remarks: string | null;
+  @ApiProperty({ nullable: true, type: Date, description: 'When the staff member reported it lost' })
+  lost_reported_at: Date | null;
+  @ApiProperty({ nullable: true, type: String, example: 'Left it on the school bus' })
+  lost_report_note: string | null;
 }
 
 export class AllocationQueryDto extends ListQueryDto {
@@ -463,6 +477,10 @@ export class DecisionDto {
 
 export class RejectDto {
   @ApiProperty({ example: 'Not needed this term' }) @Transform(trim) @IsString() @Length(3, 255) note: string;
+}
+
+export class ReportLostDto {
+  @ApiProperty({ example: 'Left it on the school bus' }) @Transform(trim) @IsString() @Length(3, 255) note: string;
 }
 
 export class MarkLostDto {

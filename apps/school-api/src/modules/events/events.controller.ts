@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   ApiEnvelope,
   ApiErrors,
+  AppException,
   AuthUser,
   CurrentUser,
   RequirePermissions,
@@ -25,6 +26,7 @@ import {
 import { ApiSchoolHeader, SchoolId } from '../../shared/school-context';
 import { PERMISSIONS, ROLES } from '../access/access.catalog';
 import { PARENT_MODULE_TAGS } from '../mobile/parent-modules.catalog';
+import { TEACHER_MODULE_TAGS } from '../mobile/teacher-modules.catalog';
 import {
   CancelEventDto,
   EventDto,
@@ -33,9 +35,14 @@ import {
   EventQueryDto,
   EventResponseDto,
   EventResponsesQueryDto,
+  EventStaffResponseDto,
+  EventStaffResponsesQueryDto,
   MyEventDto,
   MyEventsQueryDto,
+  MyStaffEventDto,
   RsvpInputDto,
+  StaffEventsQueryDto,
+  StaffRsvpInputDto,
 } from './dto/event.dto';
 import { EventsService } from './events.service';
 
@@ -103,6 +110,23 @@ export class EventsController {
     @Query() query: EventResponsesQueryDto,
   ) {
     return this.events.responses(schoolId, id, query);
+  }
+
+  @Get(':id/staff-responses')
+  @RequirePermissions(PERMISSIONS.EVENTS_VIEW)
+  @ApiOperation({
+    summary: 'Every invited staff member with the reply (attending, not_attending, maybe or no_response)',
+    description:
+      'Invited staff: active teachers, HODs and the principal with a staff record. Empty when invite_staff is false. Filters: response, search (name, employee number or mobile).',
+  })
+  @ApiEnvelope(EventStaffResponseDto, { paginated: true })
+  @ApiErrors(HttpStatus.NOT_FOUND)
+  staffResponses(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: EventStaffResponsesQueryDto,
+  ) {
+    return this.events.staffResponses(schoolId, id, query);
   }
 
   @Patch(':id')
@@ -190,5 +214,51 @@ export class MobileParentEventsController {
   @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
   rsvp(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: RsvpInputDto) {
     return this.events.rsvp(user, id, dto);
+  }
+}
+
+const teacherSchool = (user: AuthUser): number => {
+  if (!user.school_id) throw AppException.forbidden('Your account is not linked to a school', 'NO_SCHOOL');
+  return user.school_id;
+};
+
+@ApiTags(TEACHER_MODULE_TAGS.MODULE_10)
+@ApiBearerAuth()
+@ApiErrors(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN)
+@RequireRoles(ROLES.TEACHER, ROLES.HOD, ROLES.PRINCIPAL)
+@Controller('mobile/teacher/events')
+export class MobileTeacherEventsController {
+  constructor(private readonly events: EventsService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'School events staff are invited to, newest date first',
+    description:
+      'Only events with invite_staff in the current academic year. Month view: from and to. search matches title, venue and description. Cancelled events stay in the list with cancel_reason.',
+  })
+  @ApiEnvelope(MyStaffEventDto, { paginated: true })
+  list(@CurrentUser() user: AuthUser, @Query() query: StaffEventsQueryDto) {
+    return this.events.staffMine(user, teacherSchool(user), query);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'One event with my reply' })
+  @ApiEnvelope(MyStaffEventDto)
+  @ApiErrors(HttpStatus.NOT_FOUND)
+  one(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.events.staffMineOne(user, teacherSchool(user), id);
+  }
+
+  @Put(':id/rsvp')
+  @ResponseMessage('Reply saved')
+  @ApiOperation({
+    summary: 'My reply: attending, not_attending or maybe. Change it any time before the deadline.',
+    description:
+      '409 EVENT_NOT_INVITED when staff are not invited, EVENT_RSVP_CLOSED after the deadline, EVENT_CANCELLED, EVENT_NO_RSVP. 404 EVENT_NOT_FOUND.',
+  })
+  @ApiEnvelope(MyStaffEventDto, { message: 'Reply saved' })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  rsvp(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: StaffRsvpInputDto) {
+    return this.events.staffRsvp(user, teacherSchool(user), id, dto);
   }
 }

@@ -1,7 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsInt, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
 import { ResultStatus } from '../exam-results';
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 export class SectionReportCardQueryDto {
   @ApiPropertyOptional({ example: 2, description: 'Only the exams of this term' })
@@ -331,6 +333,14 @@ export class GradeStepDto {
   max: number;
 }
 
+export class RemarkAuthorDto {
+  @ApiProperty({ example: 18 })
+  id: number;
+
+  @ApiProperty({ example: 'Ananya Sundaram' })
+  name: string;
+}
+
 export class ReportCardDto {
   @ApiProperty({ type: ReportCardSchoolDto })
   school: ReportCardSchoolDto;
@@ -358,6 +368,18 @@ export class ReportCardDto {
 
   @ApiProperty({ example: 'Excellent work, consistent across subjects.' })
   remarks: string;
+
+  @ApiProperty({ example: 'Shows strong analytical skills.', nullable: true, type: String })
+  teacher_remark: string | null;
+
+  @ApiProperty({ example: 'Excellent work, consistent across subjects.' })
+  auto_remark: string;
+
+  @ApiProperty({ type: RemarkAuthorDto, nullable: true })
+  remark_by: RemarkAuthorDto | null;
+
+  @ApiProperty({ example: '2026-11-05T10:30:00.000+05:30', nullable: true, type: Date })
+  remark_updated_at: Date | null;
 
   @ApiProperty({ type: [GradeStepDto] })
   grade_scale: GradeStepDto[];
@@ -413,6 +435,48 @@ export class SignReportCardDto {
   @IsOptional()
   @IsInt()
   exam_id?: number;
+
+  @ApiPropertyOptional({
+    example: 'Shows strong analytical skills.',
+    nullable: true,
+    type: String,
+    maxLength: 500,
+  })
+  @IsOptional()
+  @Transform(trim)
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(500)
+  remark?: string | null;
+}
+
+export class UpdateReportCardRemarkDto {
+  @ApiPropertyOptional({ example: 1, nullable: true, type: Number })
+  @IsOptional()
+  @IsInt()
+  academic_year_id?: number;
+
+  @ApiPropertyOptional({ example: 2, nullable: true, type: Number })
+  @IsOptional()
+  @IsInt()
+  term_id?: number;
+
+  @ApiPropertyOptional({ example: 5, nullable: true, type: Number })
+  @IsOptional()
+  @IsInt()
+  exam_id?: number;
+
+  @ApiProperty({
+    example: 'Shows strong analytical skills.',
+    nullable: true,
+    type: String,
+    maxLength: 500,
+  })
+  @Transform(trim)
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(500)
+  remark: string | null;
 }
 
 export class SectionSignaturesSummaryDto {
@@ -468,6 +532,18 @@ export class SectionStudentSignatureItemDto {
 
   @ApiProperty({ nullable: true, type: Date })
   parent_signature_updated_at: Date | null;
+
+  @ApiProperty({ example: 'Shows strong analytical skills.', nullable: true, type: String })
+  remark: string | null;
+
+  @ApiProperty({ example: 'Excellent performance.', nullable: true, type: String })
+  auto_remark: string | null;
+
+  @ApiProperty({ example: 'Ananya Sundaram', nullable: true, type: String })
+  remark_by_name: string | null;
+
+  @ApiProperty({ example: '2026-11-05T10:30:00.000+05:30', nullable: true, type: Date })
+  remark_updated_at: Date | null;
 
   @ApiProperty({ example: 'pending_parent' })
   status: 'signed' | 'pending_parent' | 'pending_teacher';

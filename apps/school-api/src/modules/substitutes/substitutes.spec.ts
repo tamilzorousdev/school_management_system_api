@@ -1,4 +1,5 @@
-import { groupSize, rankCandidates, weekRange } from './substitutes.service';
+import { groupSize, isCovered, periodStarted, rankCandidates, responseRefusal, weekRange } from './substitutes.service';
+import { Substitution } from './entities/substitution.entity';
 
 const candidate = (name: string, overrides: Partial<Parameters<typeof rankCandidates>[0][number]> = {}) => ({
   name,
@@ -57,5 +58,76 @@ describe('groupSize', () => {
 
   it('is zero for a section with no students', () => {
     expect(groupSize(undefined, 'all')).toBe(0);
+  });
+});
+
+describe('responseRefusal', () => {
+  const now = { date: '2026-11-06', time: '09:00' };
+  const row = (overrides: Partial<Substitution> = {}) =>
+    ({
+      kind: 'proxy',
+      status: 'assigned',
+      substitute_user_id: 9,
+      declined_user_id: null,
+      date: '2026-11-06',
+      ...overrides,
+    }) as Substitution;
+  const code = (refusal: ReturnType<typeof responseRefusal>) => refusal?.code ?? null;
+
+  it('lets the proxy teacher accept or decline before the period starts', () => {
+    expect(responseRefusal(row(), 9, 'accept', '10:35', now)).toBeNull();
+    expect(responseRefusal(row(), 9, 'decline', '10:35', now)).toBeNull();
+  });
+
+  it('hides a period given to someone else or a combined class', () => {
+    const other = responseRefusal(row(), 7, 'accept', '10:35', now);
+    expect(other).toMatchObject({ not_found: true, code: 'SUBSTITUTION_NOT_FOUND' });
+    expect(code(responseRefusal(row({ kind: 'combine', substitute_user_id: null }), 9, 'accept', '10:35', now))).toBe(
+      'SUBSTITUTION_NOT_FOUND',
+    );
+  });
+
+  it('refuses a second accept but allows decline after accepting', () => {
+    const accepted = row({ status: 'accepted' });
+    expect(code(responseRefusal(accepted, 9, 'accept', '10:35', now))).toBe('SUBSTITUTION_ALREADY_ACCEPTED');
+    expect(responseRefusal(accepted, 9, 'decline', '10:35', now)).toBeNull();
+  });
+
+  it('tells the teacher who declined that it is already declined', () => {
+    const declined = row({ status: 'declined', substitute_user_id: null, declined_user_id: 9 });
+    expect(responseRefusal(declined, 9, 'accept', '10:35', now)).toMatchObject({
+      not_found: false,
+      code: 'SUBSTITUTION_DECLINED',
+    });
+    expect(code(responseRefusal(declined, 7, 'decline', '10:35', now))).toBe('SUBSTITUTION_NOT_FOUND');
+  });
+
+  it('refuses once the period has started or the day has passed', () => {
+    expect(code(responseRefusal(row(), 9, 'decline', '08:45', now))).toBe('SUBSTITUTION_STARTED');
+    expect(code(responseRefusal(row({ date: '2026-11-05' }), 9, 'accept', '10:35', now))).toBe('SUBSTITUTION_STARTED');
+    expect(responseRefusal(row({ date: '2026-11-07' }), 9, 'accept', '08:00', now)).toBeNull();
+  });
+});
+
+describe('periodStarted', () => {
+  const now = { date: '2026-11-06', time: '10:35' };
+
+  it('starts at the bell time', () => {
+    expect(periodStarted('2026-11-06', '10:35', now)).toBe(true);
+    expect(periodStarted('2026-11-06', '10:36:00', now)).toBe(false);
+  });
+
+  it('only checks the date when the bell time is unknown', () => {
+    expect(periodStarted('2026-11-06', '', now)).toBe(false);
+    expect(periodStarted('2026-11-05', '', now)).toBe(true);
+  });
+});
+
+describe('isCovered', () => {
+  it('counts assigned and accepted covers but not a declined one', () => {
+    expect(isCovered({ substitution_id: 4, status: 'assigned' })).toBe(true);
+    expect(isCovered({ substitution_id: 4, status: 'accepted' })).toBe(true);
+    expect(isCovered({ substitution_id: 4, status: 'declined' })).toBe(false);
+    expect(isCovered({ substitution_id: null, status: null })).toBe(false);
   });
 });

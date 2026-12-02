@@ -31,6 +31,7 @@ import {
   SectionReportCardQueryDto,
   SectionSignaturesStatusDto,
   SignReportCardDto,
+  UpdateReportCardRemarkDto,
 } from './dto/report-card.dto';
 import { TEACHER_MODULE_TAGS } from '../mobile/teacher-modules.catalog';
 import { PARENT_MODULE_TAGS } from '../mobile/parent-modules.catalog';
@@ -138,6 +139,18 @@ export class MobileTeacherExamsController {
     @Body() dto: SignReportCardDto,
   ) {
     return this.cards.signStudent(teacherSchool(user), user.id, studentId, dto);
+  }
+
+  @Put('students/:id/report-card/remark')
+  @ResponseMessage('Report card remark saved')
+  @ApiOperation({ summary: 'Set or clear the overall class teacher remark on a student report card' })
+  @ApiEnvelope(ReportCardDto)
+  remarkStudent(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) studentId: number,
+    @Body() dto: UpdateReportCardRemarkDto,
+  ) {
+    return this.cards.updateTeacherRemark(teacherSchool(user), user.id, studentId, dto);
   }
 
   @Get('sections/:id/report-cards/signatures')

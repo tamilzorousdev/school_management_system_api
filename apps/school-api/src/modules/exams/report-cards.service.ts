@@ -5,6 +5,7 @@ import { appConfig, AppConfig } from '../../config/configuration';
 import { todayIn } from '../../shared/dates';
 import { FilesService } from '../files/files.service';
 import {
+  RemarkAuthorDto,
   ReportCardDto,
   ReportCardOptionDto,
   ReportCardOptionsDto,
@@ -15,6 +16,7 @@ import {
   SignReportCardDto,
   SectionSignaturesStatusDto,
   SectionStudentSignatureItemDto,
+  UpdateReportCardRemarkDto,
 } from './dto/report-card.dto';
 import { StudentExamResultDto } from './dto/exams.dto';
 import { Exam } from './entities/exam.entity';
@@ -150,19 +152,10 @@ export class ReportCardsService {
     const yearExams = await this.yearExams(schoolId, first.academic_year_id, first.class_id);
     const scope = this.scope(first, yearExams, query);
     if (!scope.exams.length) throw this.noResults();
-    const types = await this.subjectTypes(scope.exams);
-    const byExam = new Map<number, Map<number, StudentExamResultDto>>();
-    for (const exam of scope.exams) {
-      byExam.set(
-        exam.id,
-        await this.exams.resultsByStudent(await this.examRow(schoolId, exam.id), first.class_id, first.class_name),
-      );
-    }
+    const inputs = await this.sectionExamInputs(schoolId, first, roster, scope);
     const pages: ReportCardPdfData[] = [];
     for (const enrollment of roster) {
-      const results = scope.exams
-        .map((exam) => this.cardExam(exam, byExam.get(exam.id)?.get(enrollment.student_id), types))
-        .filter((item): item is CardExamInput => item !== null);
+      const results = inputs.get(enrollment.student_id) ?? [];
       if (!results.length) continue;
       const card = await this.present(schoolId, enrollment, scope, results, null, null);
       pages.push(await this.pdfData(schoolId, card));
@@ -185,6 +178,20 @@ export class ReportCardsService {
   ): Promise<ReportCardDto> {
     const school = await this.school(schoolId);
     const body = buildReportCard(results);
+    const sig = await this.findSignature(
+      schoolId,
+      enrollment.student_id,
+      enrollment.academic_year_id,
+      scope.term?.id ?? null,
+      scope.exam?.id ?? null,
+    );
+    const teacherRemark = sig?.remark ?? null;
+    let remarkBy: RemarkAuthorDto | null = null;
+    if (teacherRemark && sig?.remark_by_user_id) {
+      const authors = await this.userNames([sig.remark_by_user_id]);
+      const name = authors.get(sig.remark_by_user_id);
+      if (name) remarkBy = { id: sig.remark_by_user_id, name };
+    }
     return {
       school: {
         name: school.name,
@@ -197,7 +204,7 @@ export class ReportCardsService {
         signature_url: this.files.linkFor(school.signature_file_id),
         seal_url: this.files.linkFor(school.seal_file_id),
       },
-      student: await this.studentDto(schoolId, enrollment, scope),
+      student: this.studentDto(enrollment, sig),
       scope: {
         kind: scope.kind,
         title: this.title(scope),
@@ -208,6 +215,11 @@ export class ReportCardsService {
         to: scope.to,
       },
       ...body,
+      remarks: teacherRemark ?? body.remarks,
+      teacher_remark: teacherRemark,
+      auto_remark: body.remarks,
+      remark_by: remarkBy,
+      remark_updated_at: teacherRemark ? (sig?.remark_updated_at ?? null) : null,
       attendance: await this.attendance(enrollment.student_id, scope.from, scope.to),
       grade_scale: gradeScale(),
       options: options ?? { academic_years: [], terms: [], exams: [] },
@@ -216,17 +228,7 @@ export class ReportCardsService {
     };
   }
 
-  private async studentDto(schoolId: number, enrollment: Enrollment, scope: Scope): Promise<ReportCardStudentDto> {
-    const sigRepo = this.dataSource.getRepository(ReportCardSignature);
-    const sig = await sigRepo.findOne({
-      where: {
-        school_id: schoolId,
-        student_id: enrollment.student_id,
-        academic_year_id: enrollment.academic_year_id,
-        term_id: scope.term?.id ?? IsNull(),
-        exam_id: scope.exam?.id ?? IsNull(),
-      },
-    });
+  private studentDto(enrollment: Enrollment, sig: ReportCardSignature | null): ReportCardStudentDto {
     const teacherSigned = !!sig?.teacher_signed_at;
     const parentSigned = !!sig?.parent_signed_at;
     return {
@@ -506,16 +508,13 @@ export class ReportCardsService {
     const [student] = await this.dataSource.query(`SELECT photo_file_id FROM students WHERE id = $1`, [
       card.student.id,
     ]);
-    const sigRepo = this.dataSource.getRepository(ReportCardSignature);
-    const sig = await sigRepo.findOne({
-      where: {
-        school_id: schoolId,
-        student_id: card.student.id,
-        academic_year_id: card.scope.academic_year.id,
-        term_id: card.scope.term?.id ?? IsNull(),
-        exam_id: card.scope.exam?.id ?? IsNull(),
-      },
-    });
+    const sig = await this.findSignature(
+      schoolId,
+      card.student.id,
+      card.scope.academic_year.id,
+      card.scope.term?.id ?? null,
+      card.scope.exam?.id ?? null,
+    );
     const teacherSigFileId = sig?.teacher_signed_at ? sig.teacher_signature_file_id : null;
     const parentSigFileId = sig?.parent_signed_at ? sig.parent_signature_file_id : null;
     return {
@@ -593,30 +592,22 @@ export class ReportCardsService {
       throw AppException.badRequest('Please upload your signature first', 'NO_SIGNATURE_UPLOADED');
     }
     const enrollment = await this.enrollment(schoolId, studentId, dto.academic_year_id);
-    const sigRepo = this.dataSource.getRepository(ReportCardSignature);
-    let sig = await sigRepo.findOne({
-      where: {
-        student_id: studentId,
-        academic_year_id: enrollment.academic_year_id,
-        term_id: dto.term_id ?? IsNull(),
-        exam_id: dto.exam_id ?? IsNull(),
-      },
-    });
-    if (!sig) {
-      sig = sigRepo.create({
-        school_id: schoolId,
-        student_id: studentId,
-        academic_year_id: enrollment.academic_year_id,
-        term_id: dto.term_id ?? null,
-        exam_id: dto.exam_id ?? null,
-      });
-    }
+    const resolvedScope = await this.resolveScope(schoolId, enrollment, dto);
+    const termId = resolvedScope.term?.id ?? null;
+    const examId = resolvedScope.exam?.id ?? null;
+    const { repo: sigRepo, sig } = await this.findOrCreateSignature(
+      schoolId,
+      studentId,
+      enrollment.academic_year_id,
+      termId,
+      examId,
+    );
     sig.parent_user_id = userId;
     sig.parent_signature_file_id = guardian.signature_file_id;
     sig.parent_signed_at = new Date();
     sig.parent_signature_updated_at = null;
     await sigRepo.save(sig);
-    return this.card(schoolId, studentId, dto, pdfBase);
+    return this.card(schoolId, studentId, this.scopeQuery(enrollment.academic_year_id, resolvedScope), pdfBase);
   }
 
   async signSection(
@@ -625,40 +616,35 @@ export class ReportCardsService {
     sectionId: number,
     dto: SignReportCardDto,
   ): Promise<SectionSignaturesStatusDto> {
-    const staff = await this.dataSource.getRepository(Staff).findOne({
-      where: { user_id: teacherUserId, school_id: schoolId },
-    });
-    if (!staff?.signature_file_id) {
-      throw AppException.badRequest('Please upload your signature first', 'NO_SIGNATURE_UPLOADED');
-    }
     const roster = await this.sectionRoster(schoolId, sectionId);
-    const sigRepo = this.dataSource.getRepository(ReportCardSignature);
+    this.assertClassTeacher(roster, teacherUserId);
+    const first = roster[0]!;
+    const resolvedScope = await this.resolveScope(schoolId, first, dto);
+    const staff = await this.requireTeacherSignature(schoolId, teacherUserId);
+    const termId = resolvedScope.term?.id ?? null;
+    const examId = resolvedScope.exam?.id ?? null;
     const now = new Date();
     for (const student of roster) {
-      let sig = await sigRepo.findOne({
-        where: {
-          student_id: student.student_id,
-          academic_year_id: student.academic_year_id,
-          term_id: dto.term_id ?? IsNull(),
-          exam_id: dto.exam_id ?? IsNull(),
-        },
-      });
-      if (!sig) {
-        sig = sigRepo.create({
-          school_id: schoolId,
-          student_id: student.student_id,
-          academic_year_id: student.academic_year_id,
-          term_id: dto.term_id ?? null,
-          exam_id: dto.exam_id ?? null,
-        });
-      }
+      const { repo: sigRepo, sig } = await this.findOrCreateSignature(
+        schoolId,
+        student.student_id,
+        student.academic_year_id,
+        termId,
+        examId,
+      );
       sig.teacher_user_id = teacherUserId;
-      sig.teacher_signature_file_id = staff.signature_file_id;
+      sig.teacher_signature_file_id = staff.signature_file_id!;
       sig.teacher_signed_at = now;
       sig.teacher_signature_updated_at = null;
+      if (dto.remark !== undefined) this.applyRemark(sig, dto.remark, teacherUserId, now);
       await sigRepo.save(sig);
     }
-    return this.sectionSignaturesStatus(schoolId, teacherUserId, sectionId, dto);
+    return this.sectionSignaturesStatus(
+      schoolId,
+      teacherUserId,
+      sectionId,
+      this.scopeQuery(first.academic_year_id, resolvedScope),
+    );
   }
 
   async signStudent(
@@ -667,37 +653,50 @@ export class ReportCardsService {
     studentId: number,
     dto: SignReportCardDto,
   ): Promise<ReportCardDto> {
-    const staff = await this.dataSource.getRepository(Staff).findOne({
-      where: { user_id: teacherUserId, school_id: schoolId },
-    });
-    if (!staff?.signature_file_id) {
-      throw AppException.badRequest('Please upload your signature first', 'NO_SIGNATURE_UPLOADED');
-    }
     const enrollment = await this.enrollment(schoolId, studentId, dto.academic_year_id);
-    const sigRepo = this.dataSource.getRepository(ReportCardSignature);
-    let sig = await sigRepo.findOne({
-      where: {
-        student_id: studentId,
-        academic_year_id: enrollment.academic_year_id,
-        term_id: dto.term_id ?? IsNull(),
-        exam_id: dto.exam_id ?? IsNull(),
-      },
-    });
-    if (!sig) {
-      sig = sigRepo.create({
-        school_id: schoolId,
-        student_id: studentId,
-        academic_year_id: enrollment.academic_year_id,
-        term_id: dto.term_id ?? null,
-        exam_id: dto.exam_id ?? null,
-      });
-    }
+    this.assertClassTeacher([enrollment], teacherUserId);
+    const resolvedScope = await this.resolveScope(schoolId, enrollment, dto);
+    const staff = await this.requireTeacherSignature(schoolId, teacherUserId);
+    const termId = resolvedScope.term?.id ?? null;
+    const examId = resolvedScope.exam?.id ?? null;
+    const now = new Date();
+    const { repo: sigRepo, sig } = await this.findOrCreateSignature(
+      schoolId,
+      studentId,
+      enrollment.academic_year_id,
+      termId,
+      examId,
+    );
     sig.teacher_user_id = teacherUserId;
-    sig.teacher_signature_file_id = staff.signature_file_id;
-    sig.teacher_signed_at = new Date();
+    sig.teacher_signature_file_id = staff.signature_file_id!;
+    sig.teacher_signed_at = now;
     sig.teacher_signature_updated_at = null;
+    if (dto.remark !== undefined) this.applyRemark(sig, dto.remark, teacherUserId, now);
     await sigRepo.save(sig);
-    return this.card(schoolId, studentId, dto, `/api/v1/admin/students/${studentId}/report-card/pdf`);
+    return this.card(
+      schoolId,
+      studentId,
+      this.scopeQuery(enrollment.academic_year_id, resolvedScope),
+      `/api/v1/admin/students/${studentId}/report-card/pdf`,
+    );
+  }
+
+  updateRemark(
+    schoolId: number,
+    userId: number,
+    studentId: number,
+    dto: UpdateReportCardRemarkDto,
+  ): Promise<ReportCardDto> {
+    return this.saveRemark(schoolId, userId, studentId, dto, false);
+  }
+
+  updateTeacherRemark(
+    schoolId: number,
+    teacherUserId: number,
+    studentId: number,
+    dto: UpdateReportCardRemarkDto,
+  ): Promise<ReportCardDto> {
+    return this.saveRemark(schoolId, teacherUserId, studentId, dto, true);
   }
 
   async sectionSignaturesStatus(
@@ -707,22 +706,36 @@ export class ReportCardsService {
     query: SectionReportCardQueryDto,
   ): Promise<SectionSignaturesStatusDto> {
     const roster = await this.sectionRoster(schoolId, sectionId);
+    this.assertClassTeacher(roster, teacherUserId);
+    const first = roster[0]!;
+    const resolvedScope = await this.resolveScope(schoolId, first, query);
     const studentIds = roster.map((r) => r.student_id);
     const sigRepo = this.dataSource.getRepository(ReportCardSignature);
     const sigs = await sigRepo.find({
       where: {
         school_id: schoolId,
+        academic_year_id: first.academic_year_id,
         student_id: In(studentIds),
-        term_id: query.term_id ?? IsNull(),
-        exam_id: query.exam_id ?? IsNull(),
+        term_id: resolvedScope.term?.id ?? IsNull(),
+        exam_id: resolvedScope.exam?.id ?? IsNull(),
       },
     });
     const sigMap = new Map(sigs.map((item) => [item.student_id, item]));
+    const authorMap = await this.userNames(
+      sigs
+        .filter((item) => !!item.remark)
+        .map((item) => item.remark_by_user_id)
+        .filter((id): id is number => id !== null),
+    );
+    const inputsByStudent = await this.sectionExamInputs(schoolId, first, roster, resolvedScope);
 
     const students: SectionStudentSignatureItemDto[] = roster.map((r) => {
       const sig = sigMap.get(r.student_id);
       const teacherSigned = !!sig?.teacher_signed_at;
       const parentSigned = !!sig?.parent_signed_at;
+      const remark = sig?.remark ?? null;
+      const studentInputs = inputsByStudent.get(r.student_id) ?? [];
+      const autoRemark = studentInputs.length ? buildReportCard(studentInputs).remarks || null : null;
       return {
         student_id: r.student_id,
         admission_no: r.admission_no,
@@ -737,6 +750,10 @@ export class ReportCardsService {
         parent_signed: parentSigned,
         parent_signed_at: sig?.parent_signed_at ?? null,
         parent_signature_updated_at: sig?.parent_signature_updated_at ?? null,
+        remark,
+        auto_remark: autoRemark,
+        remark_by_name: remark && sig?.remark_by_user_id ? (authorMap.get(sig.remark_by_user_id) ?? null) : null,
+        remark_updated_at: remark ? (sig?.remark_updated_at ?? null) : null,
         status: parentSigned ? 'signed' : 'pending_parent',
       };
     });
@@ -753,5 +770,165 @@ export class ReportCardsService {
       },
       students,
     };
+  }
+
+  private async saveRemark(
+    schoolId: number,
+    actorUserId: number,
+    studentId: number,
+    dto: UpdateReportCardRemarkDto,
+    requireClassTeacher: boolean,
+  ): Promise<ReportCardDto> {
+    const enrollment = await this.enrollment(schoolId, studentId, dto.academic_year_id);
+    if (requireClassTeacher) this.assertClassTeacher([enrollment], actorUserId);
+    const resolvedScope = await this.resolveScope(schoolId, enrollment, dto);
+    const termId = resolvedScope.term?.id ?? null;
+    const examId = resolvedScope.exam?.id ?? null;
+    const { repo: sigRepo, sig } = await this.findOrCreateSignature(
+      schoolId,
+      studentId,
+      enrollment.academic_year_id,
+      termId,
+      examId,
+    );
+    this.applyRemark(sig, dto.remark, actorUserId, new Date());
+    await sigRepo.save(sig);
+    return this.card(
+      schoolId,
+      studentId,
+      this.scopeQuery(enrollment.academic_year_id, resolvedScope),
+      `/api/v1/admin/students/${studentId}/report-card/pdf`,
+    );
+  }
+
+  private assertClassTeacher(roster: Enrollment[], teacherUserId: number): void {
+    if (roster[0]!.class_teacher_user_id !== teacherUserId) {
+      throw AppException.forbidden('Only the class teacher can sign or edit report card remarks', 'NOT_CLASS_TEACHER');
+    }
+  }
+
+  private async requireTeacherSignature(schoolId: number, teacherUserId: number): Promise<Staff> {
+    const staff = await this.dataSource.getRepository(Staff).findOne({
+      where: { user_id: teacherUserId, school_id: schoolId },
+    });
+    if (!staff?.signature_file_id) {
+      throw AppException.badRequest('Please upload your signature first', 'NO_SIGNATURE_UPLOADED');
+    }
+    return staff;
+  }
+
+  private async resolveScope(
+    schoolId: number,
+    enrollment: Enrollment,
+    query: SectionReportCardQueryDto,
+  ): Promise<Scope> {
+    const yearExams = await this.yearExams(schoolId, enrollment.academic_year_id, enrollment.class_id);
+    const resolved = this.scope(enrollment, yearExams, query);
+    if (!resolved.exams.length) throw this.noResults();
+    return resolved;
+  }
+
+  private scopeQuery(academicYearId: number, resolved: Scope): ReportCardQueryDto {
+    return {
+      academic_year_id: academicYearId,
+      term_id: resolved.term?.id,
+      exam_id: resolved.exam?.id,
+    };
+  }
+
+  private async findSignature(
+    schoolId: number,
+    studentId: number,
+    academicYearId: number,
+    termId: number | null,
+    examId: number | null,
+  ): Promise<ReportCardSignature | null> {
+    return this.dataSource.getRepository(ReportCardSignature).findOne({
+      where: {
+        school_id: schoolId,
+        student_id: studentId,
+        academic_year_id: academicYearId,
+        term_id: termId ?? IsNull(),
+        exam_id: examId ?? IsNull(),
+      },
+    });
+  }
+
+  private async findOrCreateSignature(
+    schoolId: number,
+    studentId: number,
+    academicYearId: number,
+    termId: number | null,
+    examId: number | null,
+  ): Promise<{ repo: ReturnType<DataSource['getRepository']>; sig: ReportCardSignature }> {
+    const repo = this.dataSource.getRepository(ReportCardSignature);
+    let sig = await repo.findOne({
+      where: {
+        school_id: schoolId,
+        student_id: studentId,
+        academic_year_id: academicYearId,
+        term_id: termId ?? IsNull(),
+        exam_id: examId ?? IsNull(),
+      },
+    });
+    if (!sig) {
+      sig = repo.create({
+        school_id: schoolId,
+        student_id: studentId,
+        academic_year_id: academicYearId,
+        term_id: termId,
+        exam_id: examId,
+      });
+    }
+    return { repo, sig };
+  }
+
+  private applyRemark(sig: ReportCardSignature, remark: string | null | undefined, userId: number, at: Date): void {
+    if (remark === undefined) return;
+    const trimmed = remark === null ? '' : remark.trim();
+    if (!trimmed) {
+      sig.remark = null;
+      sig.remark_by_user_id = null;
+      sig.remark_updated_at = null;
+      return;
+    }
+    sig.remark = trimmed;
+    sig.remark_by_user_id = userId;
+    sig.remark_updated_at = at;
+  }
+
+  private async userNames(userIds: number[]): Promise<Map<number, string>> {
+    const ids = [...new Set(userIds)];
+    if (!ids.length) return new Map();
+    const rows: { id: number; name: string }[] = await this.dataSource.query(
+      `SELECT id, name FROM users WHERE id = ANY($1)`,
+      [ids],
+    );
+    return new Map(rows.map((row) => [Number(row.id), row.name]));
+  }
+
+  private async sectionExamInputs(
+    schoolId: number,
+    first: Enrollment,
+    roster: Enrollment[],
+    scope: Scope,
+  ): Promise<Map<number, CardExamInput[]>> {
+    const map = new Map<number, CardExamInput[]>();
+    if (!scope.exams.length) return map;
+    const types = await this.subjectTypes(scope.exams);
+    const byExam = new Map<number, Map<number, StudentExamResultDto>>();
+    for (const exam of scope.exams) {
+      byExam.set(
+        exam.id,
+        await this.exams.resultsByStudent(await this.examRow(schoolId, exam.id), first.class_id, first.class_name),
+      );
+    }
+    for (const enrollment of roster) {
+      const results = scope.exams
+        .map((exam) => this.cardExam(exam, byExam.get(exam.id)?.get(enrollment.student_id), types))
+        .filter((item): item is CardExamInput => item !== null);
+      map.set(enrollment.student_id, results);
+    }
+    return map;
   }
 }

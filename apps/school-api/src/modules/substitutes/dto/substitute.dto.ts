@@ -1,11 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { IsDateOnly } from '../../../shared/dates';
 import { RefDto } from '../../students/dto/student-response.dto';
 import { SlotSubjectDto } from '../../timetable/dto/timetable.dto';
 import { MERGE_GROUPS, MergeGroup } from '../entities/substitution-merge.entity';
-import { COVER_KINDS, CoverKind } from '../entities/substitution.entity';
+import { COVER_KINDS, CoverKind, SUBSTITUTION_STATUSES, SubstitutionStatus } from '../entities/substitution.entity';
 
 const trimToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
 
@@ -41,6 +41,15 @@ export class AssignSubstituteDto {
   @IsString()
   @MaxLength(255)
   note?: string | null;
+}
+
+export class DeclineSubstitutionDto {
+  @ApiProperty({ example: 'I have a lab practical with 9 - B in that period', minLength: 3, maxLength: 255 })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(3, { message: 'Give a reason of at least 3 characters' })
+  @MaxLength(255)
+  reason: string;
 }
 
 export const COMBINE_MODES = ['whole', 'split'] as const;
@@ -154,6 +163,23 @@ export class AbsentPeriodDto {
 
   @ApiProperty({ nullable: true, type: String })
   note: string | null;
+
+  @ApiProperty({
+    enum: SUBSTITUTION_STATUSES,
+    nullable: true,
+    description:
+      'assigned: waiting for the proxy teacher. accepted: confirmed. declined: the teacher said no, so the period is not covered. null: no cover row',
+  })
+  status: SubstitutionStatus | null;
+
+  @ApiProperty({ nullable: true, type: String, example: '2026-11-06T08:12:00+05:30' })
+  responded_at: Date | null;
+
+  @ApiProperty({ type: RefDto, nullable: true, description: 'Teacher who declined (status declined)' })
+  declined_by: RefDto | null;
+
+  @ApiProperty({ nullable: true, type: String, example: 'Lab practical with 9 - B' })
+  decline_reason: string | null;
 }
 
 export class AbsentTeacherDto {
@@ -191,6 +217,9 @@ export class SubstituteBoardDto {
 
   @ApiProperty({ example: 3 })
   uncovered: number;
+
+  @ApiProperty({ example: 1, description: 'Periods whose proxy teacher declined (counted in uncovered too)' })
+  declined: number;
 
   @ApiProperty({ type: [AbsentTeacherDto] })
   teachers: AbsentTeacherDto[];
@@ -265,6 +294,17 @@ export class MySubstitutionDto {
 
   @ApiProperty({ nullable: true, type: String })
   note: string | null;
+
+  @ApiProperty({
+    enum: SUBSTITUTION_STATUSES,
+    example: 'assigned',
+    description:
+      'assigned: waiting for my answer. accepted: I confirmed. declined: only in the decline response; declined periods are no longer listed.',
+  })
+  status: SubstitutionStatus;
+
+  @ApiProperty({ nullable: true, type: String, example: null })
+  responded_at: Date | null;
 }
 
 export class CombineTargetDto {

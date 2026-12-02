@@ -45,6 +45,7 @@ import {
   DisposalQueryDto,
   MarkLostDto,
   RejectDto,
+  ReportLostDto,
   ReturnAssetsDto,
   TransferDto,
   TransferInputDto,
@@ -581,6 +582,20 @@ export class InventoryAssetsController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.assets.markLost(schoolId, id, dto, actor);
+  }
+
+  @Post('assets/:id/lost-report/clear')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(P.INVENTORY_MANAGE)
+  @ResponseMessage('Lost report cleared')
+  @ApiOperation({
+    summary: 'Not lost: clear the lost report a staff member made; the asset stays with them',
+    description: 'LOST_NOT_REPORTED when the active allocation has no lost report.',
+  })
+  @ApiEnvelope(AssetDto, { message: 'Lost report cleared' })
+  @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  clearLostReport(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number, @CurrentUser() actor: AuthUser) {
+    return this.assets.clearLostReport(schoolId, id, actor);
   }
 
   @Post('assets/:id/found')
@@ -1336,5 +1351,24 @@ export class MyAssetsController {
   @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
   acknowledge(@CurrentUser() user: AuthUser, @Param('allocationId', ParseIntPipe) id: number) {
     return this.assets.acknowledge(user.school_id ?? 0, id, user, true);
+  }
+
+  @Post(':allocationId/report-lost')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Reported to the office')
+  @ApiOperation({
+    summary: 'Report an asset I hold as lost; it stays with me until the office decides',
+    description:
+      'The store keeper and admin get INVENTORY_ASSET_REPORTED_LOST. ALLOCATION_NOT_FOUND when it is not mine; ' +
+      'ALLOCATION_CLOSED when returned; LOST_ALREADY_REPORTED on a second report; ASSET_LOST when the office already marked it lost.',
+  })
+  @ApiEnvelope(MyAssetDto, { message: 'Reported to the office' })
+  @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
+  reportLost(
+    @CurrentUser() user: AuthUser,
+    @Param('allocationId', ParseIntPipe) id: number,
+    @Body() dto: ReportLostDto,
+  ) {
+    return this.assets.reportLost(user, id, dto);
   }
 }

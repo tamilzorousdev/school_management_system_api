@@ -110,6 +110,15 @@ export class EventInputDto {
   rsvp_required?: boolean;
 
   @ApiPropertyOptional({
+    default: false,
+    description: 'Also invite the teaching staff; they see the event in the Teacher app and reply for themselves',
+  })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  invite_staff?: boolean;
+
+  @ApiPropertyOptional({
     example: '2026-12-10T18:00:00+05:30',
     nullable: true,
     type: String,
@@ -275,6 +284,9 @@ export class EventDto {
   @ApiProperty({ example: true, description: 'Parents can still reply' })
   rsvp_open: boolean;
 
+  @ApiProperty({ example: false, description: 'Teaching staff are invited too' })
+  invite_staff: boolean;
+
   @ApiProperty({ enum: EVENT_STATUSES })
   status: EventStatus;
 
@@ -289,6 +301,13 @@ export class EventDto {
 
   @ApiProperty({ type: RsvpCountsDto })
   counts: RsvpCountsDto;
+
+  @ApiProperty({
+    type: RsvpCountsDto,
+    nullable: true,
+    description: 'Staff replies; invited = staff invited. null when invite_staff is false',
+  })
+  staff_counts: RsvpCountsDto | null;
 
   @ApiProperty({ type: RefDto })
   created_by: RefDto;
@@ -387,4 +406,103 @@ export class MyEventDto {
 
   @ApiProperty({ type: MyChildRsvpDto, isArray: true, description: 'My invited children and their replies' })
   my_rsvps: MyChildRsvpDto[];
+}
+
+export class StaffEventsQueryDto extends PaginationDto {
+  @IsDateOnly('2026-12-01', true)
+  from?: string;
+
+  @IsDateOnly('2026-12-31', true)
+  to?: string;
+
+  @ApiPropertyOptional({ example: 'sports' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+}
+
+export class StaffRsvpInputDto {
+  @ApiProperty({ enum: RSVP_RESPONSES, example: 'attending' })
+  @IsIn(RSVP_RESPONSES)
+  response: RsvpResponse;
+}
+
+export class MyStaffEventDto {
+  @ApiProperty({ example: 5 })
+  id: number;
+
+  @ApiProperty({ example: 'Annual sports day' })
+  title: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  description: string | null;
+
+  @ApiProperty({ example: '2026-12-12' })
+  event_date: string;
+
+  @ApiProperty({ nullable: true, type: String, example: '09:00' })
+  start_time: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: '12:30' })
+  end_time: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: 'School ground' })
+  venue: string | null;
+
+  @ApiProperty({ enum: EVENT_STATUSES, description: 'published or cancelled' })
+  status: EventStatus;
+
+  @ApiProperty({ nullable: true, type: String })
+  cancel_reason: string | null;
+
+  @ApiProperty({ example: true })
+  rsvp_required: boolean;
+
+  @ApiProperty({ nullable: true, type: Date })
+  rsvp_deadline: Date | null;
+
+  @ApiProperty({ example: true, description: 'I can still reply or change my reply' })
+  rsvp_open: boolean;
+
+  @ApiProperty({ enum: RSVP_RESPONSES, nullable: true, description: 'null until I reply' })
+  my_response: RsvpResponse | null;
+
+  @ApiProperty({ nullable: true, type: Date })
+  responded_at: Date | null;
+}
+
+export class EventStaffResponsesQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: [...RSVP_RESPONSES, 'no_response'] })
+  @IsOptional()
+  @IsIn([...RSVP_RESPONSES, 'no_response'])
+  response?: RsvpResponse | 'no_response';
+
+  @ApiPropertyOptional({ example: 'Priya', description: 'Name, employee number or mobile' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  search?: string;
+}
+
+export class EventStaffResponseDto {
+  @ApiProperty({ type: RefDto, description: 'Staff member (staff id and name)' })
+  staff: RefDto;
+
+  @ApiProperty({ example: 'TZS-T-004' })
+  employee_no: string;
+
+  @ApiProperty({ example: 'Maths Teacher' })
+  designation: string;
+
+  @ApiProperty({ enum: [...RSVP_RESPONSES, 'no_response'] })
+  response: RsvpResponse | 'no_response';
+
+  @ApiProperty({ nullable: true, type: Date })
+  responded_at: Date | null;
+
+  @ApiProperty({ nullable: true, type: String, example: '9000000004' })
+  mobile: string | null;
 }
