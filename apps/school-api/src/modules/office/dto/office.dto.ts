@@ -1101,7 +1101,11 @@ export class DefaulterDto {
 }
 
 export class DashboardFeesDto {
-  @ApiProperty({ example: 15000, description: 'Collected today from students in my wings, ₹' })
+  @ApiProperty({
+    example: 15000,
+    description:
+      'Fee payments received today, ₹, excluding payments from credit. A wing head sees only students in their wings; a whole-school AO sees every payment, matching the fees line of the accountant collection (library fines and advances are not included)',
+  })
   collected_today: number;
 
   @ApiProperty({ example: 182000 })

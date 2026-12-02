@@ -129,13 +129,15 @@ export class OfficeMonitorService {
          JOIN classes c ON c.id = e.class_id LEFT JOIN sections sec ON sec.id = e.section_id
          WHERE e.status = 'studying' AND ($2::int[] IS NULL OR e.class_id = ANY($2))
        )`;
+    const wholeSchool = classIds === null;
     const [collected]: { today: string; month: string }[] = await this.dataSource.query(
       `${scoped}
        SELECT COALESCE(sum(p.amount) FILTER (WHERE p.paid_on = $3::date), 0) AS today,
               COALESCE(sum(p.amount) FILTER (WHERE p.paid_on >= date_trunc('month', $3::date)), 0) AS month
-       FROM fee_payments p JOIN en ON en.student_id = p.student_id
-       WHERE p.school_id = $1 AND p.status = 'success' AND p.deleted_at IS NULL AND p.reversed_at IS NULL`,
-      [schoolId, classIds, this.scope.today()],
+       FROM fee_payments p
+       WHERE p.school_id = $1 AND p.status = 'success' AND p.deleted_at IS NULL AND p.reversed_at IS NULL
+         AND p.mode <> 'credit' AND ($4::boolean OR EXISTS (SELECT 1 FROM en WHERE en.student_id = p.student_id))`,
+      [schoolId, classIds, this.scope.today(), wholeSchool],
     );
     const dues: { student_id: number; name: string; class_section: string; due: string }[] =
       await this.dataSource.query(
