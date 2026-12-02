@@ -16,15 +16,7 @@ import {
   RemindResultDto,
 } from './dto/office.dto';
 import { OfficeActivityLog } from './entities/office.entity';
-import {
-  classesOfWing,
-  EMPTY_NOTES,
-  hoursSince,
-  inactiveFor,
-  isOverdue,
-  isWingLimitedRole,
-  OVERDUE_HOURS,
-} from './office.logic';
+import { classesOfWing, hoursSince, inactiveFor, isOverdue, isWingLimitedRole, OVERDUE_HOURS } from './office.logic';
 import { OfficeTeachersService } from './office-teachers.service';
 import { OfficeBusService } from './office-bus.service';
 import { OfficeService } from './office.service';
@@ -164,7 +156,6 @@ export class OfficeMonitorService {
 
   private async alerts(schoolId: number, classIds: number[] | null): Promise<OfficeDashboardDto['alerts']> {
     if (classIds && !classIds.length) return { low_attendance: 0, passes_on_hold: 0, health_alerts: 0 };
-    const empty = EMPTY_NOTES.map((note) => `'${note}'`).join(', ');
     const [row]: Record<string, string>[] = await this.dataSource.query(
       `WITH yr AS (SELECT ay.id, ay.start_date FROM academic_years ay WHERE ay.school_id = $1 AND ay.deleted_at IS NULL AND ${yearClause('ay')}),
        en AS (
@@ -182,9 +173,8 @@ export class OfficeMonitorService {
          (SELECT count(*) FROM att WHERE days > 0 AND attended * 100.0 / days < 75) AS low_attendance,
          (SELECT count(*) FROM student_transport st JOIN en ON en.student_id = st.student_id
             WHERE st.deleted_at IS NULL AND st.pass_status = 'on_hold') AS passes_on_hold,
-         (SELECT count(*) FROM student_health h JOIN en ON en.student_id = h.student_id
-            WHERE lower(trim(COALESCE(h.allergies, ''))) NOT IN (${empty})
-               OR lower(trim(COALESCE(h.conditions, ''))) NOT IN (${empty})) AS health_alerts`,
+         (SELECT count(DISTINCT shi.student_id) FROM student_health_issues shi JOIN en ON en.student_id = shi.student_id
+            WHERE shi.deleted_at IS NULL) AS health_alerts`,
       [schoolId, classIds],
     );
     return {

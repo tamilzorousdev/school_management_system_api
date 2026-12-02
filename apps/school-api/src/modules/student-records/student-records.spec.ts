@@ -26,7 +26,8 @@ describe('health record', () => {
 
   it('accepts partial updates, clears with null and rejects impossible values', async () => {
     expect(await errors(HealthInputDto, { weight_kg: 32 })).toEqual([]);
-    expect(await errors(HealthInputDto, { allergies: null, doctor_mobile: '+91 98411 22334' })).toEqual([]);
+    expect(await errors(HealthInputDto, { health_issues: [], doctor_mobile: '+91 98411 22334' })).toEqual([]);
+    expect(await errors(HealthInputDto, { health_issues: [{ health_issue_id: 3, description: 'Mild' }] })).toEqual([]);
     expect(await errors(HealthInputDto, { height_cm: 999 })).toEqual(['height_cm']);
     expect(await errors(HealthInputDto, { doctor_mobile: '12345' })).toEqual(['doctor_mobile']);
     expect(await errors(HealthInputDto, { last_checkup_on: '15-07-2026' })).toEqual(['last_checkup_on']);

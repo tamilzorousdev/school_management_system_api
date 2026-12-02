@@ -520,11 +520,8 @@ export class StudentCountsDto {
 }
 
 export class HealthBriefDto {
-  @ApiProperty({ example: 'Peanuts', nullable: true, type: String })
-  allergies: string | null;
-
-  @ApiProperty({ example: 'Asthma', nullable: true, type: String })
-  conditions: string | null;
+  @ApiProperty({ type: [String], example: ['Peanut Allergy', 'Asthma'] })
+  health_issues: string[];
 
   @ApiProperty({ example: 'Inhaler', nullable: true, type: String })
   medications: string | null;

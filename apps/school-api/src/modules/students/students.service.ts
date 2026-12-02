@@ -143,7 +143,7 @@ export class StudentsService {
         identification_marks: dto.identification_marks ?? null,
         is_specially_abled: dto.is_specially_abled ?? false,
         disability_category: dto.disability_category ?? null,
-        disability_percentage: dto.disability_percentage ?? null,
+        disability_percentage: null,
         is_adopted: dto.is_adopted ?? false,
         ...identityColumns(dto, this.encrypt),
       }),
@@ -181,6 +181,9 @@ export class StudentsService {
 
   async list(schoolId: number, query: StudentQueryDto): Promise<Paginated<StudentListItemDto>> {
     const year = await this.years.findOneBy(yearWhere(schoolId));
+    if (!year && !viewingYearId()) {
+      throw AppException.badRequest('Set the current academic year in School setup first', 'NO_CURRENT_YEAR');
+    }
     const qb = this.students
       .createQueryBuilder('s')
       .leftJoinAndMapOne('s.current', StudentEnrollment, 'e', 'e.student_id = s.id AND e.academic_year_id = :yearId', {
@@ -235,6 +238,9 @@ export class StudentsService {
 
   async insights(schoolId: number): Promise<StudentInsightsDto> {
     const year = await this.years.findOneBy(yearWhere(schoolId));
+    if (!year && !viewingYearId()) {
+      throw AppException.badRequest('Set the current academic year in School setup first', 'NO_CURRENT_YEAR');
+    }
     const [row] = await this.dataSource.query(
       `SELECT COUNT(*) AS total,
               COUNT(*) FILTER (WHERE s.admission_date >= $3) AS new_this_month,
@@ -396,6 +402,9 @@ export class StudentsService {
 
   async communitySummary(schoolId: number, classId?: number): Promise<CommunitySummaryDto> {
     const year = await this.years.findOneBy(yearWhere(schoolId));
+    if (!year && !viewingYearId()) {
+      throw AppException.badRequest('Set the current academic year in School setup first', 'NO_CURRENT_YEAR');
+    }
     const rows = (await this.dataSource.query(
       `SELECT s.community, COUNT(*)::int AS total,
               COUNT(*) FILTER (WHERE s.gender = 'male')::int AS boys,

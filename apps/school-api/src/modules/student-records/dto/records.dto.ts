@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -13,6 +14,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { IsDateOnly } from '../../../shared/dates';
 import { MOBILE_PATTERN, normalizeMobile } from '../../../shared/mobile';
@@ -67,21 +69,16 @@ export class HealthInputDto {
   @Max(200)
   weight_kg?: number | null;
 
-  @ApiPropertyOptional({ example: 'Peanuts, dust', nullable: true, type: String })
+  @ApiPropertyOptional({
+    type: [Object],
+    description: 'Replaces the full list of health issues for this student. Send [] to clear.',
+    example: [{ health_issue_id: 3, description: 'Mild, uses inhaler during sports' }],
+  })
   @IsOptional()
-  @Transform(trimToNull)
-  @ValidateIf(notNull)
-  @IsString()
-  @MaxLength(255)
-  allergies?: string | null;
-
-  @ApiPropertyOptional({ example: 'Mild asthma', nullable: true, type: String })
-  @IsOptional()
-  @Transform(trimToNull)
-  @ValidateIf(notNull)
-  @IsString()
-  @MaxLength(255)
-  conditions?: string | null;
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => StudentHealthIssueInputDto)
+  health_issues?: StudentHealthIssueInputDto[];
 
   @ApiPropertyOptional({ example: 'Inhaler when needed', nullable: true, type: String })
   @IsOptional()
@@ -114,17 +111,73 @@ export class HealthInputDto {
   @Matches(MOBILE_PATTERN, { message: 'doctor_mobile must be a valid 10-digit Indian mobile number' })
   doctor_mobile?: string | null;
 
-  @ApiPropertyOptional({ example: 'Needs to sit near the front', nullable: true, type: String })
+  @ValidateIf(notNull)
+  @IsDateOnly('2026-07-15', true)
+  last_checkup_on?: string | null;
+}
+
+export class StudentHealthIssueInputDto {
+  @ApiProperty({ example: 3, description: 'Id from GET /admin/health-issues or POST /admin/health-issues' })
+  @IsInt()
+  health_issue_id: number;
+
+  @ApiPropertyOptional({ example: 'Mild, uses inhaler during sports', nullable: true, type: String })
   @IsOptional()
   @Transform(trimToNull)
   @ValidateIf(notNull)
   @IsString()
-  @MaxLength(500)
-  notes?: string | null;
+  @MaxLength(255)
+  description?: string | null;
+}
 
+export class HealthIssueQueryDto {
+  @ApiPropertyOptional({ example: 'asth', description: 'Partial, case-insensitive match on name' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+}
+
+export class HealthIssueInputDto {
+  @ApiProperty({ example: 'Asthma' })
+  @Transform(trim)
+  @IsString()
+  @Length(2, 120)
+  name: string;
+
+  @ApiPropertyOptional({ example: 'A chronic condition affecting the airways', nullable: true, type: String })
+  @IsOptional()
+  @Transform(trimToNull)
   @ValidateIf(notNull)
-  @IsDateOnly('2026-07-15', true)
-  last_checkup_on?: string | null;
+  @IsString()
+  @MaxLength(255)
+  description?: string | null;
+}
+
+export class HealthIssueDto {
+  @ApiProperty({ example: 3 })
+  id: number;
+
+  @ApiProperty({ example: 'Asthma' })
+  name: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  description: string | null;
+}
+
+export class StudentHealthIssueDto {
+  @ApiProperty({ example: 3 })
+  health_issue_id: number;
+
+  @ApiProperty({ example: 'Asthma' })
+  name: string;
+
+  @ApiProperty({ nullable: true, type: String, description: 'The health issue’s own description' })
+  issue_description: string | null;
+
+  @ApiProperty({ nullable: true, type: String, description: 'This student’s own note for the issue' })
+  description: string | null;
 }
 
 export class VaccinationInputDto {
@@ -275,11 +328,8 @@ export class HealthDto {
   @ApiProperty({ nullable: true, type: Number, example: 16.2, description: 'Body mass index from height and weight' })
   bmi: number | null;
 
-  @ApiProperty({ nullable: true, type: String })
-  allergies: string | null;
-
-  @ApiProperty({ nullable: true, type: String })
-  conditions: string | null;
+  @ApiProperty({ type: [StudentHealthIssueDto] })
+  health_issues: StudentHealthIssueDto[];
 
   @ApiProperty({ nullable: true, type: String })
   medications: string | null;
@@ -292,9 +342,6 @@ export class HealthDto {
 
   @ApiProperty({ nullable: true, type: String })
   doctor_mobile: string | null;
-
-  @ApiProperty({ nullable: true, type: String })
-  notes: string | null;
 
   @ApiProperty({ nullable: true, type: String })
   last_checkup_on: string | null;

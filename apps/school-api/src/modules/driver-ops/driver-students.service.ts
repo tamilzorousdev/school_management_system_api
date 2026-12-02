@@ -239,11 +239,15 @@ export class DriverStudentsService {
         [ids, date],
       ) as Promise<{ student_id: number; name: string; relation: string; mobile: string }[]>,
       this.dataSource.query(
-        `SELECT student_id, allergies, conditions, medications FROM student_health WHERE student_id = ANY($1)`,
+        `SELECT sh.student_id, sh.medications,
+                array_remove(array_agg(hi.name), NULL) AS health_issues
+         FROM student_health sh
+         LEFT JOIN student_health_issues shi ON shi.student_id = sh.student_id AND shi.deleted_at IS NULL
+         LEFT JOIN health_issues hi ON hi.id = shi.health_issue_id
+         WHERE sh.student_id = ANY($1)
+         GROUP BY sh.student_id, sh.medications`,
         [ids],
-      ) as Promise<
-        { student_id: number; allergies: string | null; conditions: string | null; medications: string | null }[]
-      >,
+      ) as Promise<{ student_id: number; medications: string | null; health_issues: string[] }[]>,
       awayLookup(this.dataSource, ids, [date]),
       this.files.presentMany(riders.map((row) => row.photo_file_id)),
     ]);
@@ -255,7 +259,7 @@ export class DriverStudentsService {
       const dropAway = ridesDrop ? away(row.student_id, date, 'drop') : null;
       const note = health.find((item) => Number(item.student_id) === row.student_id);
       const medical = note
-        ? [note.allergies, note.conditions, note.medications].filter((part): part is string => Boolean(part?.trim()))
+        ? [...note.health_issues, note.medications].filter((part): part is string => Boolean(part?.trim()))
         : [];
       const person = pickups.find((item) => Number(item.student_id) === row.student_id);
       const early = earlyLeaves.find((item) => Number(item.student_id) === row.student_id);

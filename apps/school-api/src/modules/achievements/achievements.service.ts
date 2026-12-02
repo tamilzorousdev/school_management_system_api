@@ -17,15 +17,19 @@ import {
   SchoolAchievementDto,
   UpdateAchievementDto,
 } from './dto/achievement.dto';
-import {
-  ACHIEVEMENT_LEVELS,
-  achievementPoints,
-  AchievementLevel,
-  StudentAchievement,
-} from './entities/student-achievement.entity';
+import { StudentAchievement } from './entities/student-achievement.entity';
+import { AchievementCategoryOption } from './entities/achievement-category.entity';
+import { AchievementEventScopeOption } from './entities/achievement-event-scope.entity';
+import { AchievementLevelOption } from './entities/achievement-level.entity';
+import { AchievementResultOption } from './entities/achievement-result.entity';
 import { yearClause } from '../../shared/year-context';
 
-export const LEVEL_LABELS: Record<string, string> = {
+const OUTSIDE_SCHOOL_SQL = `a.event_scope IN (SELECT name FROM achievement_event_scopes WHERE is_outside_school = true AND deleted_at IS NULL)`;
+const HIGH_LEVEL_SQL = `a.level IN (SELECT name FROM achievement_levels WHERE sort_order >= (SELECT sort_order FROM achievement_levels WHERE name = 'district' AND deleted_at IS NULL) AND deleted_at IS NULL)`;
+const PODIUM_SQL = `a.result IN (SELECT name FROM achievement_results WHERE is_podium = true AND deleted_at IS NULL)`;
+const WIN_SQL = `a.result IN (SELECT name FROM achievement_results WHERE is_win = true AND deleted_at IS NULL)`;
+
+const LEVEL_LABELS: Record<string, string> = {
   class: 'Class',
   school: 'School',
   zone: 'Zone',
@@ -42,11 +46,8 @@ const RESULT_LABELS: Record<string, string> = {
   participated: 'Took part',
 };
 
-const HIGH_LEVELS: AchievementLevel[] = ['district', 'state', 'national', 'international'];
-const PODIUM = ['winner', 'runner_up', 'third_place'];
-
-export function sportsDetailsError(row: Pick<StudentAchievement, 'category' | 'venue_type'>): string | null {
-  return row.category === 'sports' && !row.venue_type ? 'Choose indoor or outdoor for a sports achievement' : null;
+export function sportsDetailsError(row: Pick<StudentAchievement, 'venue_type'>, isSports: boolean): string | null {
+  return isSports && !row.venue_type ? 'Choose indoor or outdoor for a sports achievement' : null;
 }
 
 export function rankRows<T extends { points: number }>(rows: T[]): (T & { rank: number })[] {
@@ -68,10 +69,54 @@ export class AchievementsService {
 
   constructor(
     @InjectRepository(StudentAchievement) private readonly achievements: Repository<StudentAchievement>,
+    @InjectRepository(AchievementCategoryOption)
+    private readonly categoryOptions: Repository<AchievementCategoryOption>,
+    @InjectRepository(AchievementEventScopeOption)
+    private readonly eventScopeOptions: Repository<AchievementEventScopeOption>,
+    @InjectRepository(AchievementLevelOption)
+    private readonly levelOptions: Repository<AchievementLevelOption>,
+    @InjectRepository(AchievementResultOption)
+    private readonly resultOptions: Repository<AchievementResultOption>,
     private readonly files: FilesService,
     private readonly notifications: NotificationsService,
     private readonly dataSource: DataSource,
   ) {}
+
+  private async assertCategory(name: string): Promise<AchievementCategoryOption> {
+    const row = await this.categoryOptions.findOneBy({ name });
+    if (!row)
+      throw AppException.badRequest(
+        'Choose a category from the list, or add it first',
+        'ACHIEVEMENT_CATEGORY_NOT_FOUND',
+      );
+    return row;
+  }
+
+  private async assertEventScope(name: string): Promise<AchievementEventScopeOption> {
+    const row = await this.eventScopeOptions.findOneBy({ name });
+    if (!row)
+      throw AppException.badRequest('Choose an event from the list, or add it first', 'ACHIEVEMENT_EVENT_NOT_FOUND');
+    return row;
+  }
+
+  private async assertLevel(name: string): Promise<AchievementLevelOption> {
+    const row = await this.levelOptions.findOneBy({ name });
+    if (!row)
+      throw AppException.badRequest('Choose a level from the list, or add it first', 'ACHIEVEMENT_LEVEL_NOT_FOUND');
+    return row;
+  }
+
+  private async assertResult(name: string): Promise<AchievementResultOption> {
+    const row = await this.resultOptions.findOneBy({ name });
+    if (!row)
+      throw AppException.badRequest('Choose a result from the list, or add it first', 'ACHIEVEMENT_RESULT_NOT_FOUND');
+    return row;
+  }
+
+  private async computePoints(level: string, result: string): Promise<number> {
+    const [levelRow, resultRow] = await Promise.all([this.assertLevel(level), this.assertResult(result)]);
+    return levelRow.points_value * resultRow.points_value;
+  }
 
   async list(schoolId: number, studentId: number, options: { parent?: boolean } = {}): Promise<AchievementDto[]> {
     await this.student(schoolId, studentId);
@@ -90,13 +135,18 @@ export class AchievementsService {
   ): Promise<AchievementDto> {
     const student = await this.student(schoolId, studentId);
     if (dto.file_id) await this.files.assertAttachable(dto.file_id, schoolId);
+    const category = await this.assertCategory(dto.category);
+    if (dto.event_scope) await this.assertEventScope(dto.event_scope);
+    const level = dto.level ?? 'school';
+    const result = dto.result ?? 'participated';
+    const points = await this.computePoints(level, result);
     const row = this.achievements.create({
       school_id: schoolId,
       student_id: studentId,
       title: dto.title,
       category: dto.category,
-      level: dto.level ?? 'school',
-      result: dto.result ?? 'participated',
+      level,
+      result,
       event_scope: dto.event_scope ?? 'in_school',
       venue_type: dto.venue_type ?? null,
       participation: dto.participation ?? 'individual',
@@ -110,8 +160,8 @@ export class AchievementsService {
       visible_to_parent: dto.visible_to_parent ?? true,
       created_by: actor.id,
     });
-    this.assertSportsDetails(row);
-    row.points = achievementPoints(row.level, row.result);
+    this.assertSportsDetails(row, category.is_sports);
+    row.points = points;
     const saved = await this.achievements.save(row);
     if (saved.visible_to_parent) await this.notifyParents(saved, student.name);
     return (await this.present([saved]))[0]!;
@@ -120,10 +170,13 @@ export class AchievementsService {
   async update(schoolId: number, studentId: number, id: number, dto: UpdateAchievementDto): Promise<AchievementDto> {
     const row = await this.find(schoolId, studentId, id);
     if (dto.file_id && dto.file_id !== row.file_id) await this.files.assertAttachable(dto.file_id, schoolId);
+    if (dto.category) await this.assertCategory(dto.category);
+    if (dto.event_scope) await this.assertEventScope(dto.event_scope);
     const merged = this.achievements.merge(row, dto);
     if (merged.participation !== 'team') merged.team_name = null;
-    this.assertSportsDetails(merged);
-    merged.points = achievementPoints(merged.level, merged.result);
+    const category = await this.assertCategory(merged.category);
+    this.assertSportsDetails(merged, category.is_sports);
+    merged.points = await this.computePoints(merged.level, merged.result);
     await this.achievements.save(merged);
     return (await this.present([merged]))[0]!;
   }
@@ -141,13 +194,13 @@ export class AchievementsService {
     const qb = this.achievements.createQueryBuilder('a');
     await this.applyFilters(qb, schoolId, query);
     if (query.level) qb.andWhere('a.level = :level', { level: query.level });
-    if (query.result === 'podium') qb.andWhere('a.result IN (:...podium)', { podium: PODIUM });
+    if (query.result === 'podium') qb.andWhere(PODIUM_SQL);
     else if (query.result) qb.andWhere('a.result = :result', { result: query.result });
     if (query.event_scope) qb.andWhere('a.event_scope = :scope', { scope: query.event_scope });
     if (query.venue_type) qb.andWhere('a.venue_type = :venue', { venue: query.venue_type });
     if (query.participation) qb.andWhere('a.participation = :participation', { participation: query.participation });
-    if (query.district_or_above) qb.andWhere('a.level IN (:...high)', { high: HIGH_LEVELS });
-    if (query.outside_school) qb.andWhere(`a.event_scope IN ('inter_school', 'out_of_school')`);
+    if (query.district_or_above) qb.andWhere(HIGH_LEVEL_SQL);
+    if (query.outside_school) qb.andWhere(OUTSIDE_SCHOOL_SQL);
     const page = await listQuery(qb, query, {
       searchable: ['a.title', 's.first_name', 's.last_name', 's.admission_no', 'a.team_name'],
       sortable: { achieved_on: 'a.achieved_on', points: 'a.points', title: 'a.title', created_at: 'a.created_at' },
@@ -166,15 +219,13 @@ export class AchievementsService {
   async insights(schoolId: number, filter: AchievementFilterDto): Promise<AchievementInsightsDto> {
     const qb = this.achievements.createQueryBuilder('a');
     await this.applyFilters(qb, schoolId, filter);
+    const SPORTS_SQL = `a.category IN (SELECT name FROM achievement_categories WHERE is_sports = true AND deleted_at IS NULL)`;
     const row = await qb
       .select('COUNT(*)', 'total')
-      .addSelect(`COUNT(*) FILTER (WHERE a.category = 'sports')`, 'sports')
-      .addSelect(`COUNT(*) FILTER (WHERE a.result = 'winner')`, 'wins')
-      .addSelect(`COUNT(*) FILTER (WHERE a.event_scope IN ('inter_school', 'out_of_school'))`, 'outside_events')
-      .addSelect(
-        `COUNT(*) FILTER (WHERE a.level IN ('district', 'state', 'national', 'international'))`,
-        'district_or_above',
-      )
+      .addSelect(`COUNT(*) FILTER (WHERE ${SPORTS_SQL})`, 'sports')
+      .addSelect(`COUNT(*) FILTER (WHERE ${WIN_SQL})`, 'wins')
+      .addSelect(`COUNT(*) FILTER (WHERE ${OUTSIDE_SCHOOL_SQL})`, 'outside_events')
+      .addSelect(`COUNT(*) FILTER (WHERE ${HIGH_LEVEL_SQL})`, 'district_or_above')
       .addSelect('COUNT(DISTINCT a.student_id)', 'students')
       .getRawOne<Record<keyof AchievementInsightsDto, string>>();
     return {
@@ -194,21 +245,25 @@ export class AchievementsService {
       .select('a.student_id', 'student_id')
       .addSelect('SUM(a.points)', 'points')
       .addSelect('COUNT(*)', 'achievements')
-      .addSelect(`COUNT(*) FILTER (WHERE a.result = 'winner')`, 'wins')
-      .addSelect(`COUNT(*) FILTER (WHERE a.result IN ('winner', 'runner_up', 'third_place'))`, 'podiums')
-      .addSelect(`COUNT(*) FILTER (WHERE a.event_scope IN ('inter_school', 'out_of_school'))`, 'outside_events')
+      .addSelect(`COUNT(*) FILTER (WHERE ${WIN_SQL})`, 'wins')
+      .addSelect(`COUNT(*) FILTER (WHERE ${PODIUM_SQL})`, 'podiums')
+      .addSelect(`COUNT(*) FILTER (WHERE ${OUTSIDE_SCHOOL_SQL})`, 'outside_events')
       .addSelect(
-        `MAX(array_position(ARRAY[${ACHIEVEMENT_LEVELS.map((level) => `'${level}'`).join(', ')}]::varchar[], a.level))`,
-        'best_level',
+        `MAX((SELECT sort_order FROM achievement_levels WHERE name = a.level AND deleted_at IS NULL))`,
+        'best_level_sort',
       )
       .addSelect(`MIN(concat_ws(' ', s.first_name, s.last_name))`, 'name')
       .groupBy('a.student_id')
       .orderBy('SUM(a.points)', 'DESC')
-      .addOrderBy(`COUNT(*) FILTER (WHERE a.result = 'winner')`, 'DESC')
+      .addOrderBy(`COUNT(*) FILTER (WHERE ${WIN_SQL})`, 'DESC')
       .addOrderBy(`MIN(concat_ws(' ', s.first_name, s.last_name))`, 'ASC')
       .limit(query.limit ?? 10)
       .getRawMany<Record<string, string>>();
-    const students = await this.studentRefs(rows.map((row) => Number(row.student_id)));
+    const [students, levels] = await Promise.all([
+      this.studentRefs(rows.map((row) => Number(row.student_id))),
+      this.levelOptions.find({ order: { sort_order: 'ASC' } }),
+    ]);
+    const levelBySort = new Map(levels.map((level) => [level.sort_order, level.name]));
     const ranked = rankRows(
       rows.map((row) => ({
         student: students.get(Number(row.student_id))!,
@@ -217,14 +272,14 @@ export class AchievementsService {
         wins: Number(row.wins),
         podiums: Number(row.podiums),
         outside_events: Number(row.outside_events),
-        best_level: ACHIEVEMENT_LEVELS[Number(row.best_level) - 1] ?? 'class',
+        best_level: levelBySort.get(Number(row.best_level_sort)) ?? levels[0]?.name ?? 'class',
       })),
     );
     return { ...range, rows: ranked as LeaderboardRowDto[] };
   }
 
-  private assertSportsDetails(row: StudentAchievement): void {
-    const message = sportsDetailsError(row);
+  private assertSportsDetails(row: StudentAchievement, isSports: boolean): void {
+    const message = sportsDetailsError(row, isSports);
     if (message) throw AppException.validation([{ field: 'venue_type', message }]);
   }
 
@@ -237,8 +292,13 @@ export class AchievementsService {
     qb.innerJoin('students', 's', 's.id = a.student_id AND s.deleted_at IS NULL')
       .where('a.school_id = :schoolId', { schoolId })
       .andWhere('a.achieved_on BETWEEN :from AND :to', range);
-    if (filter.category === 'non_academic') qb.andWhere(`a.category <> 'academic'`);
-    else if (filter.category) qb.andWhere('a.category = :category', { category: filter.category });
+    if (filter.category === 'non_academic') {
+      qb.andWhere(
+        `a.category NOT IN (SELECT name FROM achievement_categories WHERE is_academic = true AND deleted_at IS NULL)`,
+      );
+    } else if (filter.category) {
+      qb.andWhere('a.category = :category', { category: filter.category });
+    }
     if (filter.class_id || filter.section_id) {
       qb.andWhere(
         new Brackets((where) => {
@@ -315,7 +375,7 @@ export class AchievementsService {
       [row.student_id],
     );
     if (!parents.length) return;
-    const outcome = row.position ?? (row.result === 'participated' ? null : RESULT_LABELS[row.result]);
+    const outcome = row.position ?? (row.result === 'participated' ? null : (RESULT_LABELS[row.result] ?? row.result));
     await this.notifications
       .dispatch({
         template: 'ACHIEVEMENT_ADDED',

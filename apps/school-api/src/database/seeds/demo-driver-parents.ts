@@ -5,7 +5,7 @@ import { SportsOnDuty } from '../../modules/achievements/entities/sports-on-duty
 import {
   AchievementLevel,
   AchievementResult,
-  achievementPoints,
+  seedAchievementPoints,
   StudentAchievement,
 } from '../../modules/achievements/entities/student-achievement.entity';
 import { ExamMark } from '../../modules/exams/entities/exam-mark.entity';
@@ -258,7 +258,7 @@ export async function seedDriverParents(manager: EntityManager, school: School):
           team_name: null,
           prize_received: child.award.prize,
           school_reward: null,
-          points: achievementPoints(child.award.level, child.award.result),
+          points: seedAchievementPoints(child.award.level, child.award.result),
           achieved_on: addDays(today, -20),
           description: `${child.first_name} represented the school in ${child.award.title.toLowerCase()}.`,
           visible_to_parent: true,

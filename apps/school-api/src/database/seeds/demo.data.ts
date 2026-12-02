@@ -28,7 +28,7 @@ export const DEMO_SCHOOL_USERS: SeedUser[] = [
   { name: 'Meenakshi Sundaram', mobile: '9000000001', roles: [ROLES.PRINCIPAL] },
   { name: 'Karthik Raman', mobile: '9000000002', roles: [ROLES.AO] },
   { name: 'Selvam Murugan', mobile: '9000000003', roles: [ROLES.TRANSPORT_INCHARGE] },
-  { name: 'Priya Arul', mobile: '9000000004', roles: [ROLES.TEACHER, ROLES.HOD] },
+  { name: 'Suresh Raina', mobile: '9000000004', roles: [ROLES.TEACHER, ROLES.HOD] },
   { name: 'Lakshmi Narayanan', mobile: '9000000005', roles: [ROLES.PARENT], language: 'ta' },
   { name: 'Arun Prakash', mobile: '9000000006', roles: [ROLES.TEACHER, ROLES.PARENT] },
   { name: 'Ganesan Pillai', mobile: '9000000007', roles: [ROLES.DRIVER], language: 'ta' },

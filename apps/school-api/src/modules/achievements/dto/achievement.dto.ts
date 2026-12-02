@@ -5,20 +5,7 @@ import { ListQueryDto, toBoolean } from '@app/common';
 import { IsDateOnly } from '../../../shared/dates';
 import { FileDto } from '../../files/dto/file.dto';
 import { RefDto } from '../../students/dto/student-response.dto';
-import {
-  ACHIEVEMENT_CATEGORIES,
-  ACHIEVEMENT_LEVELS,
-  ACHIEVEMENT_RESULTS,
-  AchievementCategory,
-  AchievementLevel,
-  AchievementResult,
-  EVENT_SCOPES,
-  EventScope,
-  PARTICIPATIONS,
-  Participation,
-  VENUE_TYPES,
-  VenueType,
-} from '../entities/student-achievement.entity';
+import { PARTICIPATIONS, Participation, VENUE_TYPES, VenueType } from '../entities/student-achievement.entity';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const trimToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
@@ -31,33 +18,44 @@ export class AchievementInputDto {
   @Length(3, 120)
   title: string;
 
-  @ApiProperty({ enum: ACHIEVEMENT_CATEGORIES, example: 'sports' })
-  @IsIn(ACHIEVEMENT_CATEGORIES)
-  category: AchievementCategory;
-
-  @ApiPropertyOptional({ enum: ACHIEVEMENT_LEVELS, default: 'school' })
-  @IsOptional()
-  @IsIn(ACHIEVEMENT_LEVELS)
-  level?: AchievementLevel;
+  @ApiProperty({
+    example: 'sports',
+    description: 'Name of an achievement category from GET /admin/achievement-options/categories',
+  })
+  @Transform(trim)
+  @IsString()
+  @Length(1, 60)
+  category: string;
 
   @ApiPropertyOptional({
-    enum: ACHIEVEMENT_RESULTS,
+    default: 'school',
+    description: 'Name of an achievement level from GET /admin/achievement-options/levels',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @Length(1, 60)
+  level?: string;
+
+  @ApiPropertyOptional({
     default: 'participated',
-    description: 'winner, runner_up, third_place, or participated (took part, no win)',
+    description: 'Name of an achievement result from GET /admin/achievement-options/results',
   })
   @IsOptional()
-  @IsIn(ACHIEVEMENT_RESULTS)
-  result?: AchievementResult;
+  @Transform(trim)
+  @IsString()
+  @Length(1, 60)
+  result?: string;
 
   @ApiPropertyOptional({
-    enum: EVENT_SCOPES,
     default: 'in_school',
-    description:
-      'sports_day, in_school, inter_school (against other schools) or out_of_school (outside clubs and bodies)',
+    description: 'Name of an achievement event from GET /admin/achievement-options/event-scopes',
   })
   @IsOptional()
-  @IsIn(EVENT_SCOPES)
-  event_scope?: EventScope;
+  @Transform(trim)
+  @IsString()
+  @Length(1, 60)
+  event_scope?: string;
 
   @ApiPropertyOptional({
     enum: VENUE_TYPES,
@@ -153,17 +151,17 @@ export class AchievementDto {
   @ApiProperty({ example: 'Inter-school football tournament' })
   title: string;
 
-  @ApiProperty({ enum: ACHIEVEMENT_CATEGORIES })
-  category: AchievementCategory;
+  @ApiProperty({ example: 'sports' })
+  category: string;
 
-  @ApiProperty({ enum: ACHIEVEMENT_LEVELS })
-  level: AchievementLevel;
+  @ApiProperty({ example: 'district' })
+  level: string;
 
-  @ApiProperty({ enum: ACHIEVEMENT_RESULTS })
-  result: AchievementResult;
+  @ApiProperty({ example: 'winner' })
+  result: string;
 
-  @ApiProperty({ enum: EVENT_SCOPES })
-  event_scope: EventScope;
+  @ApiProperty({ example: 'in_school' })
+  event_scope: string;
 
   @ApiProperty({ enum: VENUE_TYPES, nullable: true })
   venue_type: VenueType | null;
@@ -221,17 +219,16 @@ export class SchoolAchievementDto extends AchievementDto {
   student: AchievementStudentDto;
 }
 
-const FILTER_CATEGORIES = [...ACHIEVEMENT_CATEGORIES, 'non_academic'] as const;
-type CategoryFilter = (typeof FILTER_CATEGORIES)[number];
-
 export class AchievementFilterDto {
   @ApiPropertyOptional({
-    enum: FILTER_CATEGORIES,
-    description: 'non_academic = everything except academic (sports, arts, cultural, competition, leadership, other)',
+    example: 'sports',
+    description: 'A category name, or non_academic for everything except the academic category',
   })
   @IsOptional()
-  @IsIn(FILTER_CATEGORIES)
-  category?: CategoryFilter;
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  category?: string;
 
   @ApiPropertyOptional({ example: 8 })
   @IsOptional()
@@ -253,25 +250,36 @@ export class AchievementFilterDto {
 }
 
 export class AchievementListQueryDto extends ListQueryDto {
-  @ApiPropertyOptional({ enum: FILTER_CATEGORIES })
+  @ApiPropertyOptional({
+    example: 'sports',
+    description: 'A category name, or non_academic for everything except the academic category',
+  })
   @IsOptional()
-  @IsIn(FILTER_CATEGORIES)
-  category?: CategoryFilter;
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  category?: string;
 
-  @ApiPropertyOptional({ enum: ACHIEVEMENT_LEVELS })
+  @ApiPropertyOptional({ example: 'district' })
   @IsOptional()
-  @IsIn(ACHIEVEMENT_LEVELS)
-  level?: AchievementLevel;
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  level?: string;
 
-  @ApiPropertyOptional({ enum: [...ACHIEVEMENT_RESULTS, 'podium'], description: 'podium = winner, runner-up or third' })
+  @ApiPropertyOptional({ example: 'winner', description: 'A result name, or podium for winner, runner-up or third' })
   @IsOptional()
-  @IsIn([...ACHIEVEMENT_RESULTS, 'podium'])
-  result?: AchievementResult | 'podium';
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  result?: string;
 
-  @ApiPropertyOptional({ enum: EVENT_SCOPES })
+  @ApiPropertyOptional({ example: 'in_school' })
   @IsOptional()
-  @IsIn(EVENT_SCOPES)
-  event_scope?: EventScope;
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  event_scope?: string;
 
   @ApiPropertyOptional({ enum: VENUE_TYPES })
   @IsOptional()
@@ -346,8 +354,8 @@ export class LeaderboardRowDto {
   @ApiProperty({ example: 1, description: 'Inter-school and out-of-school events' })
   outside_events: number;
 
-  @ApiProperty({ enum: ACHIEVEMENT_LEVELS, example: 'state', description: 'Highest level reached' })
-  best_level: AchievementLevel;
+  @ApiProperty({ example: 'state', description: 'Highest level reached' })
+  best_level: string;
 }
 
 export class LeaderboardDto {

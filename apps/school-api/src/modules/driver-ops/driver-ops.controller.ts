@@ -136,7 +136,7 @@ export class MobileDriverOpsController {
   @ApiOperation({
     summary: 'Who may collect each child of this trip: parents allowed to pick up, plus today’s one-time person',
     description:
-      'Hand the child only to one of persons[]; send their name as handed_to when marking alighted. medical_note shows allergies and conditions.',
+      'Hand the child only to one of persons[]; send their name as handed_to when marking alighted. medical_note shows health issues and medications.',
   })
   @ApiEnvelope(StudentHandoverDto, { isArray: true })
   @ApiErrors(HttpStatus.NOT_FOUND)

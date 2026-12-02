@@ -15,6 +15,16 @@ const everything = visibleSections([
   'exams.view',
 ]);
 
+const levelNames = new Map([
+  [1, 'class'],
+  [2, 'school'],
+  [3, 'zone'],
+  [4, 'district'],
+  [5, 'state'],
+  [6, 'national'],
+  [7, 'international'],
+]);
+
 const figures = {
   students: byYear([{ year_id: 1, enrolled: 2, promoted: 2, left_school: 0 }]),
   attendance: byYear([{ year_id: 1, percent: '91.25', days_marked: 180, below_75: 1 }]),
@@ -30,7 +40,7 @@ const figures = {
       absent_percent: '2.50',
     },
   ]),
-  activities: byYear([{ year_id: 1, total: 4, sports: 3, podium: 2, students: 2, points: 40, top_rank: 4 }]),
+  activities: byYear([{ year_id: 1, total: 4, sports: 3, podium: 2, students: 2, points: 40, top_level_sort: 4 }]),
   fees: byYear([{ year_id: 1, billed: '10000.00', collected: '7500.00' }]),
   feeHeads: groupByYear([
     { year_id: 1, name: 'Sports', is_transport: false, billed: '2000.00', collected: '1000.40' },
@@ -41,7 +51,7 @@ const figures = {
 
 describe('year performance', () => {
   it('builds one row per year with studies, attendance, sports and fees', () => {
-    const [current, past] = yearPerformance(years, figures, everything);
+    const [current, past] = yearPerformance(years, figures, everything, levelNames);
     expect(past.academic_year.name).toBe('2025-26');
     expect(past.students).toEqual({ enrolled: 2, promoted: 2, left: 0 });
     expect(past.attendance).toEqual({ percent: 91.3, days_marked: 180, below_75: 1, staff_percent: 95 });
@@ -76,7 +86,7 @@ describe('year performance', () => {
   });
 
   it('hides what the caller may not see', () => {
-    const [row] = yearPerformance(years, { ...figures, fees: null }, visibleSections(['exams.view']));
+    const [row] = yearPerformance(years, { ...figures, fees: null }, visibleSections(['exams.view']), levelNames);
     expect(row.studies).not.toBeNull();
     expect(row.students).toBeNull();
     expect(row.activities).toBeNull();
@@ -85,9 +95,9 @@ describe('year performance', () => {
   });
 
   it('names the highest level and works out shares', () => {
-    expect(topLevel(null)).toBeNull();
-    expect(topLevel(1)).toBe('class');
-    expect(topLevel(7)).toBe('international');
+    expect(topLevel(null, levelNames)).toBeNull();
+    expect(topLevel(1, levelNames)).toBe('class');
+    expect(topLevel(7, levelNames)).toBe('international');
     expect(share(1, 0)).toBeNull();
     expect(share(1, 3)).toBe(33.3);
   });

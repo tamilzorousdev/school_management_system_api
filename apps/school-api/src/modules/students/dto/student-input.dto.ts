@@ -30,6 +30,12 @@ import { RELATIONS, Relation } from '../entities/student-guardian.entity';
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const emptyToNull = ({ value }: { value: unknown }) =>
   typeof value === 'string' && value.trim() === '' ? null : typeof value === 'string' ? value.trim() : value;
+const upperName = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
+const upperNameOrNull = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed.toUpperCase();
+};
 const notNull = (_object: unknown, value: unknown) => value !== null;
 
 export class GuardianInputDto {
@@ -115,15 +121,15 @@ export class EmergencyContactInputDto {
 }
 
 export class StudentProfileDto extends IdentityInputDto {
-  @ApiProperty({ example: 'Kavin' })
-  @Transform(trim)
+  @ApiProperty({ example: 'KAVIN' })
+  @Transform(upperName)
   @IsString()
   @Length(1, 60)
   first_name: string;
 
-  @ApiPropertyOptional({ example: 'Narayanan', nullable: true, type: String })
+  @ApiPropertyOptional({ example: 'NARAYANAN', nullable: true, type: String })
   @IsOptional()
-  @Transform(emptyToNull)
+  @Transform(upperNameOrNull)
   @ValidateIf(notNull)
   @IsString()
   @MaxLength(60)
@@ -213,13 +219,6 @@ export class StudentProfileDto extends IdentityInputDto {
   @MaxLength(80)
   disability_category?: string | null;
 
-  @ApiPropertyOptional({ example: 40, nullable: true, type: Number })
-  @IsOptional()
-  @ValidateIf(notNull)
-  @Min(0)
-  @Max(100)
-  disability_percentage?: number | null;
-
   @ApiPropertyOptional({ default: false, description: 'Adopted child' })
   @IsOptional()
   @IsBoolean()
@@ -290,6 +289,18 @@ export class CreateStudentDto extends StudentProfileDto {
 }
 
 export class UpdateStudentDto extends PartialType(StudentProfileDto) {
+  @ApiPropertyOptional({
+    example: 40,
+    nullable: true,
+    type: Number,
+    description: 'Not collected on admission; can be added later from the student’s profile',
+  })
+  @IsOptional()
+  @ValidateIf(notNull)
+  @Min(0)
+  @Max(100)
+  disability_percentage?: number | null;
+
   @ApiPropertyOptional({ enum: STUDENT_STATUSES })
   @IsOptional()
   @IsIn(STUDENT_STATUSES)
@@ -438,15 +449,15 @@ export class AdmissionInputDto {
   @Min(1)
   academic_year_id?: number;
 
-  @ApiProperty({ example: 'Nila' })
-  @Transform(trim)
+  @ApiProperty({ example: 'NILA' })
+  @Transform(upperName)
   @IsString()
   @Length(1, 60)
   first_name: string;
 
-  @ApiPropertyOptional({ example: 'Murugan', nullable: true, type: String })
+  @ApiPropertyOptional({ example: 'MURUGAN', nullable: true, type: String })
   @IsOptional()
-  @Transform(emptyToNull)
+  @Transform(upperNameOrNull)
   @ValidateIf(notNull)
   @IsString()
   @MaxLength(60)

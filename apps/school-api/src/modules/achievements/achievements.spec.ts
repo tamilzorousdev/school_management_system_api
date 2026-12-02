@@ -3,9 +3,33 @@ import { AuthUser } from '@app/common';
 import { FilesService } from '../files/files.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AchievementsService, rankRows, sportsDetailsError } from './achievements.service';
-import { achievementPoints, StudentAchievement } from './entities/student-achievement.entity';
+import { seedAchievementPoints, StudentAchievement } from './entities/student-achievement.entity';
 
 const actor = { id: 9, school_id: 1 } as AuthUser;
+
+const CATEGORIES: Record<string, { is_sports: boolean; is_academic: boolean }> = {
+  academic: { is_sports: false, is_academic: true },
+  sports: { is_sports: true, is_academic: false },
+  arts: { is_sports: false, is_academic: false },
+  competition: { is_sports: false, is_academic: false },
+};
+
+const LEVELS: Record<string, { points_value: number; sort_order: number }> = {
+  class: { points_value: 1, sort_order: 1 },
+  school: { points_value: 2, sort_order: 2 },
+  zone: { points_value: 3, sort_order: 3 },
+  district: { points_value: 5, sort_order: 4 },
+  state: { points_value: 8, sort_order: 5 },
+  national: { points_value: 12, sort_order: 6 },
+  international: { points_value: 15, sort_order: 7 },
+};
+
+const RESULTS: Record<string, { points_value: number; is_podium: boolean; is_win: boolean }> = {
+  winner: { points_value: 4, is_podium: true, is_win: true },
+  runner_up: { points_value: 3, is_podium: true, is_win: false },
+  third_place: { points_value: 2, is_podium: true, is_win: false },
+  participated: { points_value: 1, is_podium: false, is_win: false },
+};
 
 function build(parents: number[]) {
   const saved: Partial<StudentAchievement>[] = [];
@@ -17,6 +41,32 @@ function build(parents: number[]) {
       return row;
     }),
   } as unknown as Repository<StudentAchievement>;
+  const categoryOptions = {
+    findOneBy: jest.fn(async ({ name }: { name: string }) =>
+      CATEGORIES[name] ? { id: 1, name, description: null, ...CATEGORIES[name] } : null,
+    ),
+  } as unknown as Repository<import('./entities/achievement-category.entity').AchievementCategoryOption>;
+  const eventScopeOptions = {
+    findOneBy: jest.fn(async ({ name }: { name: string }) => ({
+      id: 1,
+      name,
+      description: null,
+      is_outside_school: name === 'inter_school' || name === 'out_of_school',
+    })),
+  } as unknown as Repository<import('./entities/achievement-event-scope.entity').AchievementEventScopeOption>;
+  const levelOptions = {
+    findOneBy: jest.fn(async ({ name }: { name: string }) => (LEVELS[name] ? { id: 1, name, ...LEVELS[name] } : null)),
+    find: jest.fn(async () =>
+      Object.entries(LEVELS)
+        .map(([name, value]) => ({ id: 1, name, ...value }))
+        .sort((a, b) => a.sort_order - b.sort_order),
+    ),
+  } as unknown as Repository<import('./entities/achievement-level.entity').AchievementLevelOption>;
+  const resultOptions = {
+    findOneBy: jest.fn(async ({ name }: { name: string }) =>
+      RESULTS[name] ? { id: 1, name, ...RESULTS[name] } : null,
+    ),
+  } as unknown as Repository<import('./entities/achievement-result.entity').AchievementResultOption>;
   const query = jest.fn(async (sql: string) => {
     if (sql.includes('FROM students')) return [{ id: 12, name: 'Kavin Narayanan' }];
     if (sql.includes('student_guardians')) return parents.map((id) => ({ user_id: id }));
@@ -29,7 +79,16 @@ function build(parents: number[]) {
   } as unknown as FilesService;
   const dispatch = jest.fn(async () => undefined);
   const notifications = { dispatch } as unknown as NotificationsService;
-  const service = new AchievementsService(repo, files, notifications, { query } as unknown as DataSource);
+  const service = new AchievementsService(
+    repo,
+    categoryOptions,
+    eventScopeOptions,
+    levelOptions,
+    resultOptions,
+    files,
+    notifications,
+    { query } as unknown as DataSource,
+  );
   return { service, dispatch, files, saved };
 }
 
@@ -64,11 +123,17 @@ describe('AchievementsService.create', () => {
 });
 
 describe('sports and activities', () => {
-  it('scores level times result', () => {
-    expect(achievementPoints('district', 'winner')).toBe(20);
-    expect(achievementPoints('state', 'participated')).toBe(8);
-    expect(achievementPoints('school', 'runner_up')).toBe(6);
-    expect(achievementPoints('international', 'third_place')).toBe(30);
+  it('scores the seed level and result values the same as before', () => {
+    expect(seedAchievementPoints('district', 'winner')).toBe(20);
+    expect(seedAchievementPoints('state', 'participated')).toBe(8);
+    expect(seedAchievementPoints('school', 'runner_up')).toBe(6);
+    expect(seedAchievementPoints('international', 'third_place')).toBe(30);
+  });
+
+  it('computes points from the level and result lookup tables on create', async () => {
+    const { service, saved } = build([]);
+    await service.create(1, 12, { ...input, level: 'district', result: 'winner' }, actor);
+    expect(saved[0]).toMatchObject({ points: 20 });
   });
 
   it('saves points and the sports details', async () => {
@@ -98,10 +163,8 @@ describe('sports and activities', () => {
   });
 
   it('needs indoor or outdoor for sports', async () => {
-    expect(sportsDetailsError({ category: 'sports', venue_type: null })).toBe(
-      'Choose indoor or outdoor for a sports achievement',
-    );
-    expect(sportsDetailsError({ category: 'arts', venue_type: null })).toBeNull();
+    expect(sportsDetailsError({ venue_type: null }, true)).toBe('Choose indoor or outdoor for a sports achievement');
+    expect(sportsDetailsError({ venue_type: null }, false)).toBeNull();
     const { service } = build([]);
     await expect(service.create(1, 12, { ...input, category: 'sports' }, actor)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'VALIDATION_FAILED' }),

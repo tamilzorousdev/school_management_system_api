@@ -17,6 +17,7 @@ import {
   RecordCountsDto,
   StudentDocumentDto,
   StudentDocumentInputDto,
+  StudentHealthIssueDto,
   UpdateBehaviourDto,
   UpdateStudentDocumentDto,
   UpdateVaccinationDto,
@@ -24,8 +25,10 @@ import {
   VaccinationInputDto,
 } from './dto/records.dto';
 import { BehaviourNote } from './entities/behaviour-note.entity';
+import { HealthIssue } from './entities/health-issue.entity';
 import { StudentDocument, StudentDocumentType } from './entities/student-document.entity';
 import { StudentHealth } from './entities/student-health.entity';
+import { StudentHealthIssue } from './entities/student-health-issue.entity';
 import { Vaccination } from './entities/vaccination.entity';
 
 export const DOCUMENT_TITLES: Record<StudentDocumentType, string> = {
@@ -59,6 +62,8 @@ export class StudentRecordsService {
     @InjectRepository(Student) private readonly students: Repository<Student>,
     @InjectRepository(StudentDocument) private readonly documents: Repository<StudentDocument>,
     @InjectRepository(StudentHealth) private readonly health: Repository<StudentHealth>,
+    @InjectRepository(StudentHealthIssue) private readonly healthIssueLinks: Repository<StudentHealthIssue>,
+    @InjectRepository(HealthIssue) private readonly healthIssues: Repository<HealthIssue>,
     @InjectRepository(Vaccination) private readonly vaccinations: Repository<Vaccination>,
     @InjectRepository(BehaviourNote) private readonly notes: Repository<BehaviourNote>,
     @InjectRepository(User) private readonly users: Repository<User>,
@@ -151,9 +156,10 @@ export class StudentRecordsService {
 
   async getHealth(schoolId: number, studentId: number): Promise<HealthDto> {
     const student = await this.assertStudent(schoolId, studentId);
-    const [record, vaccinations] = await Promise.all([
+    const [record, vaccinations, issues] = await Promise.all([
       this.health.findOneBy({ student_id: studentId }),
       this.vaccinations.find({ where: { student_id: studentId }, order: { given_on: 'DESC', created_at: 'DESC' } }),
+      this.healthIssueLinks.find({ where: { student_id: studentId }, relations: { health_issue: true } }),
     ]);
     const height = record?.height_cm ? Number(record.height_cm) : null;
     const weight = record?.weight_kg ? Number(record.weight_kg) : null;
@@ -163,13 +169,11 @@ export class StudentRecordsService {
       height_cm: height,
       weight_kg: weight,
       bmi: bmi(height, weight),
-      allergies: record?.allergies ?? null,
-      conditions: record?.conditions ?? null,
+      health_issues: issues.map((link) => this.presentHealthIssue(link)),
       medications: record?.medications ?? null,
       vision: record?.vision ?? null,
       doctor_name: record?.doctor_name ?? null,
       doctor_mobile: record?.doctor_mobile ?? null,
-      notes: record?.notes ?? null,
       last_checkup_on: record?.last_checkup_on ?? null,
       updated_at: record?.updated_at ?? null,
       vaccinations: vaccinations.map((item) => this.presentVaccination(item, today)),
@@ -179,11 +183,12 @@ export class StudentRecordsService {
   async saveHealth(schoolId: number, studentId: number, dto: HealthInputDto, actor: AuthUser): Promise<HealthDto> {
     await this.assertStudent(schoolId, studentId);
     const existing = await this.health.findOneBy({ student_id: studentId });
-    const { height_cm, weight_kg, ...rest } = dto;
+    const { height_cm, weight_kg, health_issues, ...rest } = dto;
     const decimal = (value: number | null) => (value === null ? null : String(value));
     const values: Partial<StudentHealth> = { ...rest };
     if (height_cm !== undefined) values.height_cm = decimal(height_cm);
     if (weight_kg !== undefined) values.weight_kg = decimal(weight_kg);
+    if (health_issues !== undefined) await this.replaceHealthIssues(schoolId, studentId, health_issues);
     await this.health.save(
       this.health.merge(existing ?? this.health.create({ school_id: schoolId, student_id: studentId }), values, {
         updated_by: actor.id,
@@ -332,5 +337,41 @@ export class StudentRecordsService {
       overdue: isOverdue(item, today),
       notes: item.notes,
     };
+  }
+
+  private presentHealthIssue(link: StudentHealthIssue): StudentHealthIssueDto {
+    return {
+      health_issue_id: link.health_issue_id,
+      name: link.health_issue?.name ?? '',
+      issue_description: link.health_issue?.description ?? null,
+      description: link.description,
+    };
+  }
+
+  private async replaceHealthIssues(
+    schoolId: number,
+    studentId: number,
+    issues: { health_issue_id: number; description?: string | null }[],
+  ): Promise<void> {
+    const ids = issues.map((issue) => issue.health_issue_id);
+    if (ids.length) {
+      const found = await this.healthIssues.countBy({ id: In(ids) });
+      if (found !== new Set(ids).size) {
+        throw AppException.badRequest('One or more health issues were not found', 'HEALTH_ISSUE_NOT_FOUND');
+      }
+    }
+    await this.healthIssueLinks.softDelete({ student_id: studentId });
+    if (issues.length) {
+      await this.healthIssueLinks.save(
+        issues.map((issue) =>
+          this.healthIssueLinks.create({
+            school_id: schoolId,
+            student_id: studentId,
+            health_issue_id: issue.health_issue_id,
+            description: issue.description ?? null,
+          }),
+        ),
+      );
+    }
   }
 }

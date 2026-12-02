@@ -1,4 +1,3 @@
-import { ACHIEVEMENT_LEVELS } from '../achievements/entities/student-achievement.entity';
 import { DashboardSection } from './dashboard.logic';
 import {
   YearActivitiesDto,
@@ -52,9 +51,9 @@ export function groupByYear(rows: FigureRow[]): Map<number, FigureRow[]> {
   return groups;
 }
 
-export function topLevel(rank: Numeric | undefined): string | null {
-  const index = Number(rank ?? 0);
-  return index > 0 ? (ACHIEVEMENT_LEVELS[index - 1] ?? null) : null;
+export function topLevel(sortOrder: Numeric | undefined, levelNames: Map<number, string>): string | null {
+  const order = Number(sortOrder ?? 0);
+  return order > 0 ? (levelNames.get(order) ?? null) : null;
 }
 
 function studentsOf(row: FigureRow = {}): YearStudentsDto {
@@ -81,14 +80,14 @@ function studiesOf(row: FigureRow = {}): YearStudiesDto {
   };
 }
 
-function activitiesOf(row: FigureRow = {}): YearActivitiesDto {
+function activitiesOf(row: FigureRow = {}, levelNames: Map<number, string>): YearActivitiesDto {
   return {
     total: toNumber(row.total),
     sports: toNumber(row.sports),
     podium: toNumber(row.podium),
     students: toNumber(row.students),
     points: toNumber(row.points),
-    top_level: topLevel(row.top_rank),
+    top_level: topLevel(row.top_level_sort, levelNames),
   };
 }
 
@@ -122,6 +121,7 @@ export function yearPerformance(
   years: YearRow[],
   figures: YearFigures,
   show: Record<DashboardSection, boolean>,
+  levelNames: Map<number, string>,
 ): YearPerformanceDto[] {
   return years.map((year) => {
     const id = Number(year.id);
@@ -132,7 +132,7 @@ export function yearPerformance(
         attendanceOf(rows.get(id), figures.staff?.get(id)),
       ),
       studies: figure(show.exams, figures.studies, (rows) => studiesOf(rows.get(id))),
-      activities: figure(show.students, figures.activities, (rows) => activitiesOf(rows.get(id))),
+      activities: figure(show.students, figures.activities, (rows) => activitiesOf(rows.get(id), levelNames)),
       fees: figure(show.fees, figures.fees, (rows) => feesOf(rows.get(id), figures.feeHeads?.get(id))),
     };
   });

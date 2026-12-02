@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AuthUser } from '@app/common';
-import { ACHIEVEMENT_LEVELS } from '../achievements/entities/student-achievement.entity';
 import { visibleSections, whenAllowed } from './dashboard.logic';
 import { YearPerformanceListDto } from './dto/year-performance.dto';
 import { byYear, FigureRow, groupByYear, YearRow, yearPerformance } from './year-performance.logic';
@@ -20,7 +19,7 @@ export class YearPerformanceService {
 
   async list(schoolId: number, user: AuthUser): Promise<YearPerformanceListDto> {
     const show = visibleSections(user.permissions);
-    const [years, students, attendance, staff, studies, activities, fees, feeHeads] = await Promise.all([
+    const [years, students, attendance, staff, studies, activities, fees, feeHeads, levelNames] = await Promise.all([
       this.years(schoolId),
       whenAllowed(show.students, () => this.students(schoolId)),
       whenAllowed(show.attendance, () => this.attendance(schoolId)),
@@ -29,9 +28,15 @@ export class YearPerformanceService {
       whenAllowed(show.students, () => this.activities(schoolId)),
       whenAllowed(show.fees, () => this.fees(schoolId)),
       whenAllowed(show.fees, () => this.feeHeads(schoolId)),
+      this.levelNameBySortOrder(),
     ]);
     return {
-      years: yearPerformance(years, { students, attendance, staff, studies, activities, fees, feeHeads }, show),
+      years: yearPerformance(
+        years,
+        { students, attendance, staff, studies, activities, fees, feeHeads },
+        show,
+        levelNames,
+      ),
     };
   }
 
@@ -124,19 +129,25 @@ export class YearPerformanceService {
   }
 
   private activities(schoolId: number) {
-    const levels = ACHIEVEMENT_LEVELS.map((level) => `'${level}'`).join(', ');
     return this.rows(
       `SELECT y.id AS year_id,
               COUNT(a.id)::int AS total,
-              COUNT(a.id) FILTER (WHERE a.category = 'sports')::int AS sports,
-              COUNT(a.id) FILTER (WHERE a.result IN ('winner', 'runner_up', 'third_place'))::int AS podium,
+              COUNT(a.id) FILTER (WHERE a.category IN (SELECT name FROM achievement_categories WHERE is_sports = true AND deleted_at IS NULL))::int AS sports,
+              COUNT(a.id) FILTER (WHERE a.result IN (SELECT name FROM achievement_results WHERE is_podium = true AND deleted_at IS NULL))::int AS podium,
               COUNT(DISTINCT a.student_id)::int AS students,
               COALESCE(SUM(a.points), 0)::int AS points,
-              MAX(array_position(ARRAY[${levels}]::text[], a.level::text)) AS top_rank
+              MAX((SELECT sort_order FROM achievement_levels WHERE name = a.level AND deleted_at IS NULL)) AS top_level_sort
        FROM ${datedIn('student_achievements', 'a', 'achieved_on', 'AND a.deleted_at IS NULL')}
        GROUP BY y.id`,
       schoolId,
     );
+  }
+
+  private async levelNameBySortOrder(): Promise<Map<number, string>> {
+    const rows = (await this.dataSource.query(
+      `SELECT name, sort_order FROM achievement_levels WHERE deleted_at IS NULL`,
+    )) as { name: string; sort_order: number }[];
+    return new Map(rows.map((row) => [row.sort_order, row.name]));
   }
 
   private fees(schoolId: number) {

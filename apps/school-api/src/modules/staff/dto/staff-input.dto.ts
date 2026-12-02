@@ -49,6 +49,7 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 const trimToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
 const upper = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() : value;
+const upperName = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
 const notNull = (_object: unknown, value: unknown) => value !== null;
 
 export class QualificationInputDto {
@@ -84,8 +85,8 @@ export class QualificationInputDto {
 }
 
 export class StaffProfileDto extends IdentityInputDto {
-  @ApiProperty({ example: 'Priya Venkatesh' })
-  @Transform(trim)
+  @ApiProperty({ example: 'PRIYA VENKATESH' })
+  @Transform(upperName)
   @IsString()
   @Length(2, 120)
   name: string;

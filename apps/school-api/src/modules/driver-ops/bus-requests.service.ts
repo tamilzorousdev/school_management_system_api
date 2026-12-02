@@ -171,11 +171,15 @@ export class BusRequestsService {
       >,
       this.pickups.find({ where: { school_id: trip.school_id, pickup_date: trip.trip_date } }),
       this.dataSource.query(
-        `SELECT student_id, allergies, conditions, medications FROM student_health WHERE student_id = ANY($1)`,
+        `SELECT sh.student_id, sh.medications,
+                array_remove(array_agg(hi.name), NULL) AS health_issues
+         FROM student_health sh
+         LEFT JOIN student_health_issues shi ON shi.student_id = sh.student_id AND shi.deleted_at IS NULL
+         LEFT JOIN health_issues hi ON hi.id = shi.health_issue_id
+         WHERE sh.student_id = ANY($1)
+         GROUP BY sh.student_id, sh.medications`,
         [ids],
-      ) as Promise<
-        { student_id: number; allergies: string | null; conditions: string | null; medications: string | null }[]
-      >,
+      ) as Promise<{ student_id: number; medications: string | null; health_issues: string[] }[]>,
     ]);
     const files = await this.files.presentMany([
       ...guardians.map((row) => row.photo_file_id),
@@ -184,7 +188,7 @@ export class BusRequestsService {
     const url = (id: number | null) => (id ? (files.get(id)?.url ?? null) : null);
     return riders.map((rider) => {
       const note = health.find((row) => Number(row.student_id) === rider.student_id);
-      const medical = note ? [note.allergies, note.conditions, note.medications].filter((part) => part?.trim()) : [];
+      const medical = note ? [...note.health_issues, note.medications].filter((part) => part?.trim()) : [];
       return {
         student_id: rider.student_id,
         full_name: rider.full_name,

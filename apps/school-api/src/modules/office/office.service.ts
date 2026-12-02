@@ -36,7 +36,6 @@ import { OfficeActivityLog, SchoolWing, UserWing } from './entities/office.entit
 import {
   ClassShape,
   classesOfWing,
-  EMPTY_NOTES,
   hasNote,
   isWingLimitedRole,
   overlapError,
@@ -51,7 +50,6 @@ import { OfficeBusService } from './office-bus.service';
 const PRESENT = `('present', 'late', 'od', 'half_day')`;
 const ABSENT = `('absent', 'leave')`;
 const LOW_ATTENDANCE = 75;
-const EMPTY_SQL = EMPTY_NOTES.map((note) => `'${note}'`).join(', ');
 const RUPEES = `'₹' || to_char(%s, 'FM99,99,99,990')`;
 const money = (column: string) => RUPEES.replace('%s', column);
 
@@ -232,9 +230,8 @@ export class OfficeService {
               (SELECT count(*) FROM fee_invoices i WHERE i.student_id = s.id AND i.deleted_at IS NULL
                  AND i.status <> 'cancelled' AND i.academic_year_id IN (SELECT id FROM yr)) AS invoices,
               tr.route, tr.stop, tr.pass_status,
-              EXISTS (SELECT 1 FROM student_health h WHERE h.student_id = s.id
-                 AND (lower(trim(COALESCE(h.allergies, ''))) NOT IN (${EMPTY_SQL})
-                   OR lower(trim(COALESCE(h.conditions, ''))) NOT IN (${EMPTY_SQL}))) AS health_alert
+              EXISTS (SELECT 1 FROM student_health_issues shi
+                 WHERE shi.student_id = s.id AND shi.deleted_at IS NULL) AS health_alert
        FROM student_enrollments e
        JOIN yr ON yr.id = e.academic_year_id
        JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL
@@ -394,8 +391,14 @@ export class OfficeService {
         [studentId],
       ) as Promise<Record<string, unknown>[]>,
       this.dataSource.query(
-        `SELECT allergies, conditions, medications, to_char(last_checkup_on, 'YYYY-MM-DD') AS last_checkup_on
-         FROM student_health WHERE student_id = $1 LIMIT 1`,
+        `SELECT sh.medications, to_char(sh.last_checkup_on, 'YYYY-MM-DD') AS last_checkup_on,
+                array_remove(array_agg(hi.name), NULL) AS health_issues
+         FROM student_health sh
+         LEFT JOIN student_health_issues shi ON shi.student_id = sh.student_id AND shi.deleted_at IS NULL
+         LEFT JOIN health_issues hi ON hi.id = shi.health_issue_id
+         WHERE sh.student_id = $1
+         GROUP BY sh.medications, sh.last_checkup_on
+         LIMIT 1`,
         [studentId],
       ) as Promise<Record<string, unknown>[]>,
       this.exams.studentResults(schoolId, studentId).catch(() => []),
@@ -421,7 +424,7 @@ export class OfficeService {
       flags.push({ code: 'fee_due', label: `Fee due ₹${num(fee.balance).toLocaleString('en-IN')}` });
     if (attendancePercent !== null && attendancePercent < LOW_ATTENDANCE)
       flags.push({ code: 'low_attendance', label: `Attendance ${attendancePercent}%` });
-    const healthNotes = [healthRow?.allergies, healthRow?.conditions].filter(hasNote);
+    const healthNotes = (healthRow?.health_issues ?? []).filter(hasNote);
     if (healthNotes.length) flags.push({ code: 'health_alert', label: healthNotes.join(' · ') });
     if (transportRow?.pass_status === 'on_hold') flags.push({ code: 'pass_on_hold', label: 'Bus pass on hold' });
     const schoolClass = current ? classes.find((item: ClassShape) => item.id === Number(current.class_id)) : undefined;
