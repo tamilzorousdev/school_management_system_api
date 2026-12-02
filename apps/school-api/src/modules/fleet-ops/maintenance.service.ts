@@ -236,8 +236,10 @@ export class MaintenanceService {
     vehicle: Vehicle,
     dto: DriverProblemDto,
     actor: AuthUser,
+    raiseBreakdown?: () => Promise<number>,
   ): Promise<TicketDto> {
     if (dto.photo_file_id) await this.files.assertAttachable(dto.photo_file_id, schoolId, 'photo_file_id');
+    const stopped = raiseBreakdown !== undefined && dto.bus_can_continue === false;
     const saved = await this.tickets.save(
       this.tickets.create({
         school_id: schoolId,
@@ -247,6 +249,7 @@ export class MaintenanceService {
         category: dto.category ?? null,
         title: dto.title,
         description: dto.description ?? null,
+        severity: stopped ? 'high' : null,
         status: 'open',
         opened_at: new Date(),
         photo_file_id: dto.photo_file_id ?? null,
@@ -255,7 +258,12 @@ export class MaintenanceService {
         created_by: actor.id,
       }),
     );
-    await this.notifyProblem(schoolId, vehicle, dto.title, actor.name ?? 'The driver', saved.id);
+    if (stopped) {
+      const incidentId = await raiseBreakdown();
+      await this.tickets.update({ id: saved.id }, { incident_id: incidentId });
+    } else {
+      await this.notifyProblem(schoolId, vehicle, dto.title, actor.name ?? 'The driver', saved.id);
+    }
     return this.get(schoolId, saved.id);
   }
 
@@ -508,6 +516,7 @@ export class MaintenanceService {
           this.app.timeZone,
         ),
         reported_by: row.reported_by ? (people.get(row.reported_by) ?? null) : null,
+        incident_id: row.incident_id,
         created_at: row.created_at,
         updated_at: row.updated_at,
       };

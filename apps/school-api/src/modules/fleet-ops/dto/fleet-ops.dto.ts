@@ -445,6 +445,14 @@ export class TicketDto {
   @ApiProperty({ type: PersonRefDto, nullable: true, description: 'Driver or attendant who reported it' })
   reported_by: PersonRefDto | null;
 
+  @ApiProperty({
+    example: 12,
+    nullable: true,
+    type: Number,
+    description: 'Breakdown incident raised with it when the driver said the bus cannot continue the trip',
+  })
+  incident_id: number | null;
+
   @ApiProperty({ example: '2026-11-04T08:15:00.000+05:30' })
   created_at: Date;
 

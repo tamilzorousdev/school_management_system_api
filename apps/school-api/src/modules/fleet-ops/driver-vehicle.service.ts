@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AppException, AuthUser } from '@app/common';
+import { IncidentsService } from '../driver-ops/incidents.service';
 import { TripsService } from '../tracking/trips.service';
 import { Vehicle } from '../transport/entities/vehicle.entity';
 import {
@@ -26,6 +27,7 @@ export class DriverVehicleService {
     private readonly maintenance: MaintenanceService,
     private readonly fuel: FuelService,
     private readonly checks: PreTripChecksService,
+    private readonly incidents: IncidentsService,
   ) {}
 
   async maintenanceView(user: AuthUser): Promise<DriverMaintenanceDto> {
@@ -84,7 +86,14 @@ export class DriverVehicleService {
 
   async reportProblem(user: AuthUser, dto: DriverProblemDto): Promise<TicketDto> {
     const vehicle = await this.myBus(user);
-    return this.maintenance.reportFromDriver(vehicle.school_id, vehicle, dto, user);
+    return this.maintenance.reportFromDriver(vehicle.school_id, vehicle, dto, user, () =>
+      this.incidents.busStopped(vehicle, user, {
+        description: [dto.title, dto.description].filter(Boolean).join(': '),
+        photo_file_ids: dto.photo_file_id ? [dto.photo_file_id] : [],
+        lat: dto.lat,
+        lng: dto.lng,
+      }),
+    );
   }
 
   private async myBus(user: AuthUser): Promise<Vehicle> {

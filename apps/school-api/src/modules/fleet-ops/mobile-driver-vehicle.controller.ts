@@ -57,7 +57,8 @@ export class MobileDriverVehicleController {
   @ResponseMessage('Problem reported to the office')
   @ApiOperation({
     summary: 'Report a problem with my bus, with a photo; it opens a repair ticket for the office',
-    description: 'Upload the photo first with POST /files. The transport office gets BUS_PROBLEM_REPORTED.',
+    description:
+      'Upload the photo first with POST /files. The transport office gets BUS_PROBLEM_REPORTED. With bus_can_continue false a breakdown incident is raised too (on the running trip, if any), linked by incident_id, and the office gets TRANSPORT_BREAKDOWN instead.',
   })
   @ApiEnvelope(TicketDto, { status: HttpStatus.CREATED, message: 'Problem reported to the office' })
   @ApiErrors(HttpStatus.BAD_REQUEST)

@@ -280,6 +280,14 @@ export class IncidentDto {
   @ApiProperty({ nullable: true, type: Number })
   trip_id: number | null;
 
+  @ApiProperty({
+    example: 31,
+    nullable: true,
+    type: Number,
+    description: 'Repair ticket opened with this breakdown from Report a bus problem',
+  })
+  ticket_id: number | null;
+
   @ApiProperty({ type: RefDto })
   reported_by: RefDto;
 

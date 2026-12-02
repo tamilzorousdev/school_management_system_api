@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TransportTrip } from '../tracking/entities/transport-trip.entity';
+import { DriverOpsModule } from '../driver-ops/driver-ops.module';
 import { TrackingModule } from '../tracking/tracking.module';
 import { Vehicle } from '../transport/entities/vehicle.entity';
 import { DriverVehicleService } from './driver-vehicle.service';
@@ -53,6 +54,7 @@ import { VehicleExpensesService } from './vehicle-expenses.service';
       FleetEntryChange,
     ]),
     TrackingModule,
+    DriverOpsModule,
   ],
   controllers: [
     MaintenanceController,

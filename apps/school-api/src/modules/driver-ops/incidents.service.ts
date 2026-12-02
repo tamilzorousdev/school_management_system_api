@@ -8,6 +8,7 @@ import { ROLES } from '../access/access.catalog';
 import { FilesService } from '../files/files.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TEMPLATES } from '../notifications/notification-templates.catalog';
+import { TransportTrip } from '../tracking/entities/transport-trip.entity';
 import { TripsService } from '../tracking/trips.service';
 import { Vehicle } from '../transport/entities/vehicle.entity';
 import {
@@ -77,6 +78,26 @@ export class IncidentsService {
       lng: dto.lng ?? trip.last_position?.lng,
     });
     return (await this.present([incident]))[0]!;
+  }
+
+  async busStopped(
+    vehicle: Vehicle,
+    user: AuthUser,
+    input: { description: string; photo_file_ids: number[]; lat?: number; lng?: number },
+  ): Promise<number> {
+    const trip = await this.dataSource
+      .getRepository(TransportTrip)
+      .findOneBy({ vehicle_id: vehicle.id, status: 'active' });
+    const incident = await this.create(vehicle, user, {
+      type: 'breakdown',
+      description: input.description,
+      trip_id: trip?.id ?? null,
+      student_ids: [],
+      photo_file_ids: input.photo_file_ids,
+      lat: input.lat ?? trip?.last_position?.lat,
+      lng: input.lng ?? trip?.last_position?.lng,
+    });
+    return incident.id;
   }
 
   async mine(user: AuthUser): Promise<IncidentDto[]> {
@@ -230,7 +251,7 @@ export class IncidentsService {
     const userIds = [...new Set(rows.flatMap((row) => [row.reported_by, row.resolved_by]).filter(Boolean))];
     const studentIds = [...new Set(rows.flatMap((row) => row.student_ids))];
     const vehicleIds = [...new Set(rows.map((row) => row.vehicle_id).filter((id): id is number => Boolean(id)))];
-    const [users, students, vehicles, files] = await Promise.all([
+    const [users, students, vehicles, files, tickets] = await Promise.all([
       this.dataSource.query(`SELECT id, name FROM users WHERE id = ANY($1)`, [userIds]) as Promise<
         { id: number; name: string }[]
       >,
@@ -242,7 +263,12 @@ export class IncidentsService {
         : Promise.resolve([]),
       vehicleIds.length ? this.dataSource.getRepository(Vehicle).findBy({ id: In(vehicleIds) }) : Promise.resolve([]),
       this.files.presentMany(rows.flatMap((row) => row.photo_file_ids)),
+      this.dataSource.query(
+        `SELECT id, incident_id FROM maintenance_tickets WHERE incident_id = ANY($1) AND deleted_at IS NULL`,
+        [rows.map((row) => row.id)],
+      ) as Promise<{ id: number; incident_id: number }[]>,
     ]);
+    const ticketOf = new Map(tickets.map((row) => [Number(row.incident_id), Number(row.id)]));
     const userName = new Map(users.map((row) => [Number(row.id), row.name]));
     const studentName = new Map(students.map((row) => [Number(row.id), row.name]));
     return rows.map((row) => {
@@ -254,6 +280,7 @@ export class IncidentsService {
         status: row.status,
         vehicle: vehicle ? { id: vehicle.id, name: `${vehicle.name} (${vehicle.registration_no})` } : null,
         trip_id: row.trip_id,
+        ticket_id: ticketOf.get(row.id) ?? null,
         reported_by: { id: row.reported_by, name: userName.get(row.reported_by) ?? '' },
         students: row.student_ids.map((id) => ({ id, name: studentName.get(id) ?? '' })),
         photos: row.photo_file_ids
