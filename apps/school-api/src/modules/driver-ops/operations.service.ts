@@ -164,6 +164,7 @@ export class OperationsService {
       summary: {
         total: rows.length,
         not_started: rows.filter((row) => row.status === 'not_started' || row.status === 'late_start').length,
+        late_start: rows.filter((row) => row.status === 'late_start').length,
         running: rows.filter((row) => row.status === 'running').length,
         delayed: rows.filter((row) => row.status === 'delayed').length,
         completed: rows.filter((row) => row.status === 'completed').length,

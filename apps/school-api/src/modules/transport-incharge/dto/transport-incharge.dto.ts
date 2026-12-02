@@ -24,6 +24,9 @@ export class TripCountsDto {
   @ApiProperty({ example: 2 })
   not_started: number;
 
+  @ApiProperty({ example: 1, description: 'Not started 10+ min after the first stop time; included in not_started' })
+  late_start: number;
+
   @ApiProperty({ example: 3 })
   running: number;
 

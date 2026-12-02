@@ -567,10 +567,17 @@ export class OperationsBoardDto {
   date: string;
 
   @ApiProperty({
-    example: { total: 8, not_started: 2, running: 3, delayed: 1, completed: 2 },
-    description: 'Counts of the trips below',
+    example: { total: 8, not_started: 2, late_start: 1, running: 3, delayed: 1, completed: 2 },
+    description: 'Counts of the trips below. not_started includes late_start; late_start is also given on its own.',
   })
-  summary: { total: number; not_started: number; running: number; delayed: number; completed: number };
+  summary: {
+    total: number;
+    not_started: number;
+    late_start: number;
+    running: number;
+    delayed: number;
+    completed: number;
+  };
 
   @ApiProperty({ example: { checked_in: 5, total: 6, late: 1 } })
   drivers: { checked_in: number; total: number; late: number };
