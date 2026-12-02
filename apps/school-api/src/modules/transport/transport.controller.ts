@@ -596,7 +596,7 @@ export class MobileDriverController {
   @ApiTags(DRIVER_MODULE_TAGS.MODULE_1)
   @ApiOperation({
     summary: 'Every student on my bus, with stop, parents, journey and bus pass',
-    description: 'search: name, admission number or parent mobile. ride: morning or evening.',
+    description: 'search: name, admission number, class, stop, parent name or mobile. ride: morning or evening.',
   })
   @ApiEnvelope(DriverStudentDto, { isArray: true })
   students(@CurrentUser() user: AuthUser, @Query() query: DriverStudentQueryDto) {

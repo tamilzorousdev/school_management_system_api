@@ -1,4 +1,4 @@
-import { passengerRef } from './routes.service';
+import { passengerRef, RoutesService } from './routes.service';
 import {
   alertThreshold,
   autoSequence,
@@ -206,5 +206,117 @@ describe('transportChangeSummary', () => {
     expect(transportChangeSummary({ action: 'removed', from: place(), to: null, mode: null })).toBe(
       'Removed from the school bus',
     );
+  });
+});
+
+describe('RoutesService driverStudents and driverRoster (D-C03 / D-C04)', () => {
+  const makeService = () => {
+    const routesRepo = { findOneBy: jest.fn(), findBy: jest.fn() };
+    const stopsRepo = { find: jest.fn() };
+    const vehiclesRepo = { findOne: jest.fn(), findOneBy: jest.fn() };
+    const emptyRepo = {};
+    const dataSource = { query: jest.fn(), manager: {} };
+    const service = new RoutesService(
+      routesRepo as never,
+      stopsRepo as never,
+      emptyRepo as never,
+      emptyRepo as never,
+      emptyRepo as never,
+      emptyRepo as never,
+      vehiclesRepo as never,
+      { linkFor: jest.fn() } as never,
+      emptyRepo as never,
+      emptyRepo as never,
+      emptyRepo as never,
+      dataSource as never,
+      { timeZone: 'Asia/Kolkata' } as never,
+    );
+    return { service, routesRepo, stopsRepo, vehiclesRepo, dataSource };
+  };
+
+  it('returns empty arrays when the driver has no active vehicle', async () => {
+    const { service, vehiclesRepo } = makeService();
+    vehiclesRepo.findOne.mockResolvedValue(null);
+
+    await expect(service.driverStudents(1, 99, {})).resolves.toEqual([]);
+    await expect(service.driverRoster(1, 99)).resolves.toEqual([]);
+  });
+
+  it('filters driverStudents by search (name, parent name, parent mobile, stop, class) and ride leg', async () => {
+    const { service, routesRepo, vehiclesRepo } = makeService();
+    vehiclesRepo.findOne.mockResolvedValue({ id: 7 });
+    jest.spyOn(service as never, 'todayRoutes' as never).mockResolvedValue([{ id: 1, code: 'R1' }] as never);
+    routesRepo.findBy.mockResolvedValue([{ id: 1, code: 'R1' }]);
+    jest.spyOn(service as never, 'driverRiders' as never).mockResolvedValue([
+      {
+        id: 10,
+        full_name: 'Kavin Kumar',
+        admission_no: 'ADM-10',
+        class_section: '4 - A',
+        mode: 'pickup',
+        stop: { id: 1, name: 'Tower Park' },
+        drop_stop: null,
+        parents: [{ name: 'Lakshmi Kumar', relation: 'Mother', mobile: '9876543210', is_primary: true }],
+      },
+      {
+        id: 11,
+        full_name: 'Divya Nair',
+        admission_no: 'ADM-11',
+        class_section: '5 - B',
+        mode: 'drop',
+        stop: { id: 2, name: 'Kilpauk' },
+        drop_stop: { id: 3, name: 'Velachery' },
+        parents: [{ name: 'Suresh Nair', relation: 'Father', mobile: '9988776655', is_primary: true }],
+      },
+    ] as never);
+
+    expect((await service.driverStudents(1, 99, { search: 'lakshmi' })).map((s) => s.id)).toEqual([10]);
+    expect((await service.driverStudents(1, 99, { search: '99887' })).map((s) => s.id)).toEqual([11]);
+    expect((await service.driverStudents(1, 99, { search: 'velachery' })).map((s) => s.id)).toEqual([11]);
+    expect((await service.driverStudents(1, 99, { ride: 'morning' })).map((s) => s.id)).toEqual([10]);
+    expect((await service.driverStudents(1, 99, { ride: 'evening' })).map((s) => s.id)).toEqual([11]);
+  });
+
+  it('builds morning pickup_students and evening drop_students per stop in driverRoster', async () => {
+    const { service, routesRepo, stopsRepo, vehiclesRepo, dataSource } = makeService();
+    vehiclesRepo.findOne.mockResolvedValue({ id: 7 });
+    routesRepo.findOneBy.mockResolvedValue({ id: 1, school_id: 1, code: 'R1', name: 'Route 1', vehicle_id: 7 });
+    vehiclesRepo.findOneBy.mockResolvedValue({ id: 7, registration_no: 'TN09AB1234', name: 'Bus 1', capacity: 40 });
+    stopsRepo.find.mockResolvedValue([
+      { id: 10, sequence: 1, name: 'Tower Park', landmark: 'Near Arch', pickup_time: '07:30', drop_time: '16:15' },
+      { id: 11, sequence: 2, name: 'Kilpauk', landmark: null, pickup_time: '07:45', drop_time: '16:30' },
+    ]);
+    jest.spyOn(service as never, 'todayRoutes' as never).mockResolvedValue([{ id: 1, code: 'R1' }] as never);
+    jest.spyOn(service as never, 'busRiders' as never).mockResolvedValue(['both'] as never);
+    dataSource.query
+      .mockResolvedValueOnce([
+        {
+          student_id: 101,
+          stop_id: 10,
+          drop_stop_id: 11,
+          mode: 'both',
+          first_name: 'Meera',
+          last_name: 'S',
+          admission_no: 'ADM101',
+          class_name: '4',
+          section_name: 'A',
+          guardian_name: 'Ramesh S',
+          guardian_mobile: '9000011111',
+          pass_status: 'active',
+          hold_kind: null,
+        },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    const roster = await service.driverRoster(1, 99);
+    expect(roster).toHaveLength(1);
+    expect(roster[0]!.stops[0]!.pickup_students.map((s) => s.id)).toEqual([101]);
+    expect(roster[0]!.stops[0]!.drop_students).toEqual([]);
+    expect(roster[0]!.stops[1]!.pickup_students).toEqual([]);
+    expect(roster[0]!.stops[1]!.drop_students.map((s) => s.id)).toEqual([101]);
+    expect(roster[0]!.stops[1]!.drop_students[0]!.guardian_mobile).toBe('9000011111');
   });
 });
