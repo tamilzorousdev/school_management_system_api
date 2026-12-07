@@ -2,6 +2,8 @@ import { GROUP_EVENTS, GroupEvent } from '../chat.logic';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -220,9 +222,15 @@ export class CreateGroupChatDto {
   @IsNotEmpty({ message: 'Enter a group name' })
   name: string;
 
-  @ApiProperty({ example: [3, 4, 12], type: [Number], description: 'User IDs to add to the group' })
+  @ApiProperty({
+    example: [3, 4, 12],
+    type: [Number],
+    description: 'Teachers and parents of this school to add; at least one besides you',
+  })
   @Type(() => Number)
   @IsInt({ each: true })
+  @ArrayMinSize(1, { message: 'Pick at least one person' })
+  @IsArray()
   member_user_ids: number[];
 }
 

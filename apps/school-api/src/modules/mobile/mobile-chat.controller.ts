@@ -47,7 +47,7 @@ export class MobileTeacherChatController {
   })
   @ApiEnvelope(ChatDirectoryUserDto, { isArray: true })
   directory(@CurrentUser() user: AuthUser, @Query('search') search?: string) {
-    return this.chat.directory(user.school_id!, search);
+    return this.chat.directory(user.school_id!, search, user.id);
   }
 
   @Post('groups')
@@ -289,7 +289,7 @@ export class MobileParentChatController {
   @ApiEnvelope(ChatDirectoryUserDto, { isArray: true })
   async parentDirectory(@CurrentUser() user: AuthUser, @Query('search') search?: string) {
     const schoolId = await this.chat.resolveActorSchool(user);
-    return this.chat.directory(schoolId, search);
+    return this.chat.directory(schoolId, search, user.id);
   }
 
   @Post('chat/groups')
