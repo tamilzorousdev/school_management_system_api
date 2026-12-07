@@ -299,7 +299,7 @@ export class StudentLifecycleService {
     let sectionWhere = '';
     if (sectionId) {
       studentParams.push(sectionId);
-      sectionWhere = `AND e.section_id = ${studentParams.length}`;
+      sectionWhere = `AND e.section_id = $${studentParams.length}`;
     }
 
     const [rows, fromSections, toSections, markRows] = await Promise.all([

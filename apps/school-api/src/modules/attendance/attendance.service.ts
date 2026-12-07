@@ -151,7 +151,7 @@ export class AttendanceService {
 
   async slotFor(
     schoolId: number,
-    input: { session?: AttendanceSessionName; period?: number },
+    input: { session?: AttendanceSessionName; period?: number | null },
   ): Promise<AttendanceSlot> {
     const { mode, teaching } = await this.modeOf(schoolId);
     return resolveSlot(mode, teaching, input);
@@ -377,14 +377,14 @@ export class AttendanceService {
 
   async bulkMark(schoolId: number, dto: BulkSectionMarkDto, actor: AuthUser): Promise<BulkSectionResultDto> {
     const slot = await this.slotFor(schoolId, dto);
-    const board = await this.board(schoolId, dto.date, slot);
+    const { board, allSections } = await this.boardData(schoolId, dto.date, slot);
     if (!board.working_day) {
       throw AppException.badRequest(
         board.holiday ? `${dto.date} is a holiday: ${board.holiday}` : 'Attendance is not taken on Sundays',
         board.holiday ? 'HOLIDAY' : 'NOT_A_SCHOOL_DAY',
       );
     }
-    const plan = bulkPlan(board.sections, dto.section_ids, dto.overwrite);
+    const plan = bulkPlan(allSections, dto.section_ids, dto.overwrite);
     if (!plan.targets.length && !plan.skipped.length) {
       throw AppException.badRequest('Every section is already marked for this session', 'NOTHING_TO_MARK');
     }
@@ -410,7 +410,14 @@ export class AttendanceService {
         marked += 1;
         students += roster.students.length;
       } catch (error) {
-        plan.skipped.push({ id: section.section_id, name: section.name, reason: (error as Error).message });
+        const code =
+          (error as { driverError?: { code?: string }; code?: string }).driverError?.code ??
+          (error as { code?: string }).code;
+        plan.skipped.push({
+          id: section.section_id,
+          name: section.name,
+          reason: code === '23505' ? 'Already marked' : (error as Error).message,
+        });
       }
     }
     return { date: dto.date, marked, students, skipped: plan.skipped };
@@ -422,6 +429,15 @@ export class AttendanceService {
     slot: AttendanceSlot = slotOfSession('morning'),
     filter?: BoardFilter,
   ): Promise<AttendanceBoardDto> {
+    return (await this.boardData(schoolId, date, slot, filter)).board;
+  }
+
+  private async boardData(
+    schoolId: number,
+    date: string,
+    slot: AttendanceSlot = slotOfSession('morning'),
+    filter?: BoardFilter,
+  ): Promise<{ board: AttendanceBoardDto; allSections: AttendanceBoardDto['sections'] }> {
     const manager = this.dataSource.manager;
     const year = await manager.findOneBy(AcademicYear, yearWhere(schoolId));
     const holiday = await this.holidayName(manager, schoolId, date);
@@ -509,23 +525,26 @@ export class AttendanceService {
               : true,
       );
     return {
-      date,
-      mode,
-      session: slot.session,
-      period: slot.period,
-      working_day: workingDay,
-      holiday,
-      summary: summarise(allStatuses),
-      sections_total: withStudents.length,
-      sections_not_marked: withStudents.filter((section) => !section.marked).length,
-      sections_missed: withStudents.filter((section) => section.missed).length,
-      opens_at: window.opens_at,
-      closes_at: window.closes_at,
-      grace_minutes: window.grace_minutes,
-      below_75: below,
-      leave_pending: Number(pending[0]?.count ?? 0),
-      on_duty: onDuty,
-      sections: shown,
+      board: {
+        date,
+        mode,
+        session: slot.session,
+        period: slot.period,
+        working_day: workingDay,
+        holiday,
+        summary: summarise(allStatuses),
+        sections_total: withStudents.length,
+        sections_not_marked: withStudents.filter((section) => !section.marked).length,
+        sections_missed: withStudents.filter((section) => section.missed).length,
+        opens_at: window.opens_at,
+        closes_at: window.closes_at,
+        grace_minutes: window.grace_minutes,
+        below_75: below,
+        leave_pending: Number(pending[0]?.count ?? 0),
+        on_duty: onDuty,
+        sections: shown,
+      },
+      allSections: sections,
     };
   }
 

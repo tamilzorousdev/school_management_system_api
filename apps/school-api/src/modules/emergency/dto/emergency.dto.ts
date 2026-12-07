@@ -18,7 +18,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { ListQueryDto, PaginationDto } from '@app/common';
+import { ListQueryDto, PaginationDto, toBoolean } from '@app/common';
 import { RefDto } from '../../students/dto/student-response.dto';
 import {
   BROADCAST_STATUSES,
@@ -582,7 +582,7 @@ export class EmergencyTemplateDto {
 export class TemplateQueryDto {
   @ApiPropertyOptional({ example: true, description: 'Also the switched-off ones (manage screen)' })
   @IsOptional()
-  @Transform(({ value }) => value === true || value === 'true')
+  @Transform(toBoolean)
   @IsBoolean()
   all?: boolean;
 }
@@ -740,7 +740,7 @@ export class MyEmergencyDto {
 export class MyEmergencyQueryDto extends PaginationDto {
   @ApiPropertyOptional({ example: true, description: 'Only the ones I have not acknowledged' })
   @IsOptional()
-  @Transform(({ value }) => value === true || value === 'true')
+  @Transform(toBoolean)
   @IsBoolean()
   pending?: boolean;
 
@@ -749,7 +749,7 @@ export class MyEmergencyQueryDto extends PaginationDto {
     description: 'Also the expired and ended ones (history). By default only messages still on screen are listed.',
   })
   @IsOptional()
-  @Transform(({ value }) => value === true || value === 'true')
+  @Transform(toBoolean)
   @IsBoolean()
   include_ended?: boolean;
 }

@@ -160,7 +160,7 @@ export class HolidaysService {
     );
     const known = new Set(rows.map((row) => Number(row.id)));
     const missing = classIds.find((id) => !known.has(id));
-    if (missing)
+    if (missing !== undefined)
       throw AppException.validation([{ field: 'class_ids', message: `Class ${missing} is not in this school` }]);
   }
 

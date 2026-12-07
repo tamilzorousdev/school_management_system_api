@@ -59,7 +59,7 @@ const RESPONSE_FILTER: Record<ParentFilter, string> = {
 };
 
 const INVITED = (eventParam: string) =>
-  `((SELECT ev.audience FROM school_events ev WHERE ev.id = ${eventParam}) = 'school'
+  `((SELECT ev_i.audience FROM school_events ev_i WHERE ev_i.id = ${eventParam}) = 'school'
     OR EXISTS (SELECT 1 FROM event_targets t WHERE t.event_id = ${eventParam}
                AND (t.class_id = e.class_id OR t.section_id = e.section_id)))`;
 

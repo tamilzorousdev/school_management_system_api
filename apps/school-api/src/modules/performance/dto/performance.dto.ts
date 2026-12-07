@@ -18,6 +18,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { IsCalendarDate } from '../../../shared/dates';
 import { RefDto } from '../../students/dto/student-response.dto';
 import {
   DAY_PARTS,
@@ -334,12 +335,12 @@ export class SpecialClassInputDto {
     description: 'First day. Required for extra_time; for period it limits the weeks (leave out for the whole year).',
   })
   @ValidateIf((dto: SpecialClassInputDto) => dto.timing === 'extra_time' || dto.start_date !== undefined)
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'start_date must be a date in YYYY-MM-DD format' })
+  @IsCalendarDate('start_date must be a date in YYYY-MM-DD format')
   start_date?: string;
 
   @ApiPropertyOptional({ example: '2027-02-28', description: 'Last day. Same rules as start_date.' })
   @ValidateIf((dto: SpecialClassInputDto) => dto.timing === 'extra_time' || dto.end_date !== undefined)
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'end_date must be a date in YYYY-MM-DD format' })
+  @IsCalendarDate('end_date must be a date in YYYY-MM-DD format')
   end_date?: string;
 
   @ApiPropertyOptional({
@@ -534,7 +535,7 @@ export class SpecialRosterDto {
 
 export class SpecialRosterQueryDto {
   @ApiProperty({ example: '2026-12-02' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date must be a date in YYYY-MM-DD format' })
+  @IsCalendarDate('date must be a date in YYYY-MM-DD format')
   date: string;
 }
 
@@ -550,7 +551,7 @@ export class SpecialMarkItemDto {
 
 export class SpecialMarkDto {
   @ApiProperty({ example: '2026-12-02' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date must be a date in YYYY-MM-DD format' })
+  @IsCalendarDate('date must be a date in YYYY-MM-DD format')
   date: string;
 
   @ApiProperty({ type: [SpecialMarkItemDto], description: 'Students to mark; the rest stay present' })

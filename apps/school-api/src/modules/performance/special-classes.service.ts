@@ -204,6 +204,7 @@ export class SpecialClassesService {
   async create(schoolId: number, dto: SpecialClassInputDto): Promise<SpecialClassDto> {
     const input = normalise(dto);
     const id = await this.dataSource.transaction(async (manager) => {
+      await manager.query(`SELECT pg_advisory_xact_lock($1)`, [schoolId]);
       const yearId = await this.validate(manager, schoolId, input, null);
       const saved = await manager.save(
         manager.create(SpecialClass, { ...columnsOf(input), school_id: schoolId, academic_year_id: yearId }),
@@ -225,6 +226,7 @@ export class SpecialClassesService {
     const before = await this.load(schoolId, id);
     const input = normalise({ ...inputOf(before), ...dto } as Loose);
     await this.dataSource.transaction(async (manager) => {
+      await manager.query(`SELECT pg_advisory_xact_lock($1)`, [schoolId]);
       await this.validate(manager, schoolId, input, id);
       await manager.update(SpecialClass, id, columnsOf(input));
       if (input.kind === 'extra' && (dto.student_ids || before.kind === 'special')) {

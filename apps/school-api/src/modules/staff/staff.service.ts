@@ -139,8 +139,8 @@ export class StaffService {
     };
   }
 
-  async insights(schoolId: number): Promise<StaffInsightsDto> {
-    const yearId = await this.currentYearId(schoolId);
+  async insights(schoolId: number, currentOnly = false): Promise<StaffInsightsDto> {
+    const yearId = await this.currentYearId(schoolId, currentOnly);
     const params = { schoolId, yearId };
     const base = () =>
       this.staff
@@ -758,8 +758,11 @@ export class StaffService {
     return this.get(schoolId, staffId);
   }
 
-  async currentYearId(schoolId: number): Promise<number | null> {
-    return (await this.years.findOneBy(yearWhere(schoolId)))?.id ?? null;
+  async currentYearId(schoolId: number, currentOnly = false): Promise<number | null> {
+    return (
+      (await this.years.findOneBy(currentOnly ? { school_id: schoolId, is_current: true } : yearWhere(schoolId)))?.id ??
+      null
+    );
   }
 
   private assertCanGrant(codes: string[], actor: AuthUser): void {

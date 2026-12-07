@@ -687,14 +687,14 @@ export class ExamHallsService {
     );
 
     if (existing) {
-      const [updated] = await this.dataSource.query(
+      const [result] = await this.dataSource.query(
         `UPDATE grading_scales
          SET board = $1, tiers = $2, is_default = $3, updated_at = NOW()
          WHERE id = $4 AND school_id = $5
          RETURNING *`,
         [dto.board, JSON.stringify(dto.tiers), dto.is_default ?? false, existing.id, schoolId],
       );
-      return updated;
+      return Array.isArray(result) ? result[0] : result;
     }
 
     const [created] = await this.dataSource.query(

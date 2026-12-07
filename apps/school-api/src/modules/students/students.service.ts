@@ -78,6 +78,9 @@ export class StudentsService {
     dto: CreateStudentDto,
   ): Promise<{ student: Student; invites: (Invite | null)[] }> {
     const year = await this.currentYear(manager, schoolId);
+    if (dto.roll_no && !dto.section_id) {
+      throw AppException.badRequest('Choose a section before giving a roll number', 'ROLL_NEEDS_SECTION');
+    }
     await this.assertClass(manager, schoolId, dto.class_id);
     await this.assertPlacement(
       manager,
@@ -434,9 +437,12 @@ export class StudentsService {
     await this.find(schoolId, id);
     await this.dataSource.transaction(async (manager) => {
       const year = await this.currentYear(manager, schoolId);
-      await this.assertClass(manager, schoolId, dto.class_id);
       const sectionId = dto.section_id ?? null;
       const rollNo = dto.roll_no ?? null;
+      if (rollNo && !sectionId) {
+        throw AppException.badRequest('Choose a section before giving a roll number', 'ROLL_NEEDS_SECTION');
+      }
+      await this.assertClass(manager, schoolId, dto.class_id);
       await this.assertPlacement(manager, schoolId, year.id, dto.class_id, sectionId, rollNo, id);
       const existing = await manager.findOneBy(StudentEnrollment, { student_id: id, academic_year_id: year.id });
       await manager.save(
@@ -479,14 +485,23 @@ export class StudentsService {
       if (dto.is_primary) {
         await manager.update(StudentGuardian, { student_id: id, guardian_id: Not(guardianId) }, { is_primary: false });
       }
-      await manager.update(StudentGuardian, link.id, dto);
+      const updates: Partial<StudentGuardian> = {};
+      if (dto.relation !== undefined) updates.relation = dto.relation;
+      if (dto.is_primary !== undefined) updates.is_primary = dto.is_primary;
+      if (dto.can_pickup !== undefined) updates.can_pickup = dto.can_pickup;
+      if (dto.receives_alerts !== undefined) updates.receives_alerts = dto.receives_alerts;
+      if (Object.keys(updates).length > 0) {
+        await manager.update(StudentGuardian, link.id, updates);
+      }
       if (dto.is_primary === false) {
         const other = await manager.findOne(StudentGuardian, {
           where: { student_id: id, guardian_id: Not(guardianId) },
           order: { created_at: 'ASC' },
         });
         if (!other) throw AppException.badRequest('The only guardian must stay the main contact', 'PRIMARY_REQUIRED');
-        await manager.update(StudentGuardian, other.id, { is_primary: true });
+        if (link.is_primary) {
+          await manager.update(StudentGuardian, other.id, { is_primary: true });
+        }
       }
       return dto.receives_alerts ? this.guardians.ensureLogin(manager, link.guardian!) : null;
     });

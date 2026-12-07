@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, QueryFailedError, Repository } from 'typeorm';
 import { AppException, AuthUser, FieldError, listQuery, Paginated } from '@app/common';
 import { TEMPLATES } from '../notifications/notification-templates.catalog';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -165,37 +165,42 @@ export class ExamsService {
   async create(schoolId: number, dto: ExamInputDto): Promise<ExamDetailDto> {
     const year = await this.years.resolve(schoolId, dto.academic_year_id);
     await this.assertExamFields(schoolId, year, dto.name, dto.term_id ?? null, dto.start_date, dto.end_date);
-    const id = await this.dataSource.transaction(async (manager) => {
-      const exam = await manager.save(
-        manager.create(Exam, {
-          school_id: schoolId,
-          academic_year_id: year.id,
-          term_id: dto.term_id ?? null,
-          name: dto.name,
-          start_date: dto.start_date,
-          end_date: dto.end_date,
-          status: 'draft',
-        }),
-      );
-      await this.addClasses(manager, schoolId, exam, dto.class_ids);
-      if (dto.subjects && dto.subjects.length) {
-        for (const item of dto.subjects) {
-          if (item.exam_date && (item.exam_date < dto.start_date || item.exam_date > dto.end_date)) {
-            throw AppException.badRequest('Subject exam date must be within the exam dates', 'EXAM_DATE_OUT_OF_RANGE');
+    const id = await this.dataSource
+      .transaction(async (manager) => {
+        const exam = await manager.save(
+          manager.create(Exam, {
+            school_id: schoolId,
+            academic_year_id: year.id,
+            term_id: dto.term_id ?? null,
+            name: dto.name,
+            start_date: dto.start_date,
+            end_date: dto.end_date,
+            status: 'draft',
+          }),
+        );
+        await this.addClasses(manager, schoolId, exam, dto.class_ids);
+        if (dto.subjects && dto.subjects.length) {
+          for (const item of dto.subjects) {
+            if (item.exam_date && (item.exam_date < dto.start_date || item.exam_date > dto.end_date)) {
+              throw AppException.badRequest(
+                'Subject exam date must be within the exam dates',
+                'EXAM_DATE_OUT_OF_RANGE',
+              );
+            }
+            await manager.update(
+              ExamSubject,
+              { exam_id: exam.id, class_id: item.class_id, subject_id: item.subject_id },
+              {
+                max_marks: item.max_marks ?? DEFAULT_MAX_MARKS,
+                pass_marks: item.pass_marks ?? DEFAULT_PASS_MARKS,
+                exam_date: item.exam_date ?? null,
+              },
+            );
           }
-          await manager.update(
-            ExamSubject,
-            { exam_id: exam.id, class_id: item.class_id, subject_id: item.subject_id },
-            {
-              max_marks: item.max_marks ?? DEFAULT_MAX_MARKS,
-              pass_marks: item.pass_marks ?? DEFAULT_PASS_MARKS,
-              exam_date: item.exam_date ?? null,
-            },
-          );
         }
-      }
-      return exam.id;
-    });
+        return exam.id;
+      })
+      .catch((error) => this.rethrowExamExists(error, dto.name, year.name));
     return this.get(schoolId, id);
   }
 
@@ -207,40 +212,45 @@ export class ExamsService {
     const start = dto.start_date ?? exam.start_date;
     const end = dto.end_date ?? exam.end_date;
     await this.assertExamFields(schoolId, year, name, termId, start, end, exam.id);
-    await this.dataSource.transaction(async (manager) => {
-      await manager.update(Exam, exam.id, { name, term_id: termId, start_date: start, end_date: end });
-      if (!dto.class_ids) return;
-      const current = await this.examClassIds(manager, exam.id);
-      const removed = current.filter((classId) => !dto.class_ids!.includes(classId));
-      for (const classId of removed) {
-        if (await this.classHasMarks(manager, exam, classId)) {
-          const [row] = await manager.query(`SELECT name FROM classes WHERE id = $1`, [classId]);
-          throw AppException.conflict(
-            `Class ${row?.name ?? classId} already has marks. Clear them before removing the class.`,
-            'CLASS_HAS_MARKS',
-          );
-        }
-      }
-      if (removed.length) await manager.delete(ExamSubject, { exam_id: exam.id, class_id: In(removed) });
-      const added = dto.class_ids.filter((classId) => !current.includes(classId));
-      if (added.length) await this.addClasses(manager, schoolId, exam, added);
-      if (dto.subjects && dto.subjects.length) {
-        for (const item of dto.subjects) {
-          if (item.exam_date && (item.exam_date < start || item.exam_date > end)) {
-            throw AppException.badRequest('Subject exam date must be within the exam dates', 'EXAM_DATE_OUT_OF_RANGE');
+    await this.dataSource
+      .transaction(async (manager) => {
+        await manager.update(Exam, exam.id, { name, term_id: termId, start_date: start, end_date: end });
+        if (!dto.class_ids) return;
+        const current = await this.examClassIds(manager, exam.id);
+        const removed = current.filter((classId) => !dto.class_ids!.includes(classId));
+        for (const classId of removed) {
+          if (await this.classHasMarks(manager, exam, classId)) {
+            const [row] = await manager.query(`SELECT name FROM classes WHERE id = $1`, [classId]);
+            throw AppException.conflict(
+              `Class ${row?.name ?? classId} already has marks. Clear them before removing the class.`,
+              'CLASS_HAS_MARKS',
+            );
           }
-          await manager.update(
-            ExamSubject,
-            { exam_id: exam.id, class_id: item.class_id, subject_id: item.subject_id },
-            {
-              max_marks: item.max_marks ?? DEFAULT_MAX_MARKS,
-              pass_marks: item.pass_marks ?? DEFAULT_PASS_MARKS,
-              exam_date: item.exam_date ?? null,
-            },
-          );
         }
-      }
-    });
+        if (removed.length) await manager.delete(ExamSubject, { exam_id: exam.id, class_id: In(removed) });
+        const added = dto.class_ids.filter((classId) => !current.includes(classId));
+        if (added.length) await this.addClasses(manager, schoolId, exam, added);
+        if (dto.subjects && dto.subjects.length) {
+          for (const item of dto.subjects) {
+            if (item.exam_date && (item.exam_date < start || item.exam_date > end)) {
+              throw AppException.badRequest(
+                'Subject exam date must be within the exam dates',
+                'EXAM_DATE_OUT_OF_RANGE',
+              );
+            }
+            await manager.update(
+              ExamSubject,
+              { exam_id: exam.id, class_id: item.class_id, subject_id: item.subject_id },
+              {
+                max_marks: item.max_marks ?? DEFAULT_MAX_MARKS,
+                pass_marks: item.pass_marks ?? DEFAULT_PASS_MARKS,
+                exam_date: item.exam_date ?? null,
+              },
+            );
+          }
+        }
+      })
+      .catch((error) => this.rethrowExamExists(error, name, year.name));
     return this.get(schoolId, id);
   }
 
@@ -1264,6 +1274,12 @@ export class ExamsService {
       class_name: section.class_name,
       section_name: section.name,
     };
+  }
+
+  private rethrowExamExists(error: unknown, name: string, yearName: string): never {
+    const code = error instanceof QueryFailedError ? (error.driverError as { code?: string } | undefined)?.code : null;
+    if (code === '23505') throw AppException.conflict(`${name} already exists in ${yearName}`, 'EXAM_EXISTS');
+    throw error;
   }
 
   private subjectRef(paper: PaperRow): MarkSubjectDto {

@@ -495,7 +495,7 @@ function marksTable(doc: Pdf, card: ReportCardDto, layout: Layout): number {
 
     if (isMultiExam) {
       subj.cells.forEach((cell) => {
-        const text = cell?.is_absent ? 'AB' : cell?.marks !== null ? formatMarks(cell!.marks) : '—';
+        const text = cell?.is_absent ? 'AB' : cell != null && cell.marks !== null ? formatMarks(cell.marks) : '—';
         drawRowCell(examColWidth, text);
       });
     }

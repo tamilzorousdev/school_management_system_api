@@ -11,11 +11,15 @@ import {
   IsString,
   Length,
   Max,
+  MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { IsDateOnly } from '../../../shared/dates';
 import { GradingTier } from '../entities/grading-scale.entity';
+
+const trimToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
 
 export class CreateExamHallDto {
   @ApiProperty({ example: 'Main Auditorium' })
@@ -141,10 +145,13 @@ export class AssignInvigilatorDto {
   @IsDateOnly('2026-09-15')
   exam_date: string;
 
-  @ApiPropertyOptional({ example: 'Morning', default: 'Morning' })
+  @ApiPropertyOptional({ example: 'Morning', default: 'Morning', nullable: true, type: String })
   @IsOptional()
+  @Transform(trimToNull)
+  @ValidateIf((_dto, value) => value !== null)
   @IsString()
-  session?: string;
+  @MaxLength(20)
+  session?: string | null;
 }
 
 export class GradingTierDto implements GradingTier {

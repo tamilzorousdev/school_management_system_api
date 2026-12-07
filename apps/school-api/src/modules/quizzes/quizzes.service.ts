@@ -81,8 +81,8 @@ export class QuizzesService {
       section_id: dto.section_id,
       teacher_user_id: teacherUserId,
       title: dto.title.trim(),
-      description: dto.description?.trim() ?? null,
-      instructions: dto.instructions?.trim() ?? null,
+      description: dto.description?.trim() || null,
+      instructions: dto.instructions?.trim() || null,
       total_marks: totalMarks,
       pass_marks: passMarks,
       duration_minutes: dto.duration_minutes,
@@ -102,7 +102,7 @@ export class QuizzesService {
         sequence: q.sequence ?? idx + 1,
         question_text: q.question_text.trim(),
         ...normalized[idx],
-        explanation: q.explanation?.trim() ?? null,
+        explanation: q.explanation?.trim() || null,
         marks: q.marks ?? 1,
       }),
     );
@@ -175,8 +175,8 @@ export class QuizzesService {
       section_id: dto.section_id,
       teacher_user_id: teacherUserId,
       title: dto.title.trim(),
-      description: dto.description?.trim() ?? null,
-      instructions: dto.instructions?.trim() ?? null,
+      description: dto.description?.trim() || null,
+      instructions: dto.instructions?.trim() || null,
       total_marks: totalMarks,
       pass_marks: passMarks,
       duration_minutes: dto.duration_minutes,
@@ -198,7 +198,7 @@ export class QuizzesService {
         sequence: q.sequence ?? idx + 1,
         question_text: q.question_text.trim(),
         ...normalized[idx],
-        explanation: q.explanation?.trim() ?? null,
+        explanation: q.explanation?.trim() || null,
         marks: q.marks ?? 1,
       }),
     );
@@ -408,8 +408,8 @@ export class QuizzesService {
     }
 
     if (dto.title) quiz.title = dto.title.trim();
-    if (dto.description !== undefined) quiz.description = dto.description?.trim() ?? null;
-    if (dto.instructions !== undefined) quiz.instructions = dto.instructions?.trim() ?? null;
+    if (dto.description !== undefined) quiz.description = dto.description?.trim() || null;
+    if (dto.instructions !== undefined) quiz.instructions = dto.instructions?.trim() || null;
     if (dto.duration_minutes) quiz.duration_minutes = dto.duration_minutes;
     if (dto.start_at) quiz.start_at = new Date(dto.start_at);
     if (dto.end_at) quiz.end_at = new Date(dto.end_at);
@@ -427,7 +427,7 @@ export class QuizzesService {
           sequence: q.sequence ?? idx + 1,
           question_text: q.question_text.trim(),
           ...normalized[idx],
-          explanation: q.explanation?.trim() ?? null,
+          explanation: q.explanation?.trim() || null,
           marks: q.marks ?? 1,
         }),
       );
@@ -549,8 +549,8 @@ export class QuizzesService {
     if (!quiz) throw AppException.notFound('Quiz not found', 'QUIZ_NOT_FOUND');
 
     if (dto.title) quiz.title = dto.title.trim();
-    if (dto.description !== undefined) quiz.description = dto.description?.trim() ?? null;
-    if (dto.instructions !== undefined) quiz.instructions = dto.instructions?.trim() ?? null;
+    if (dto.description !== undefined) quiz.description = dto.description?.trim() || null;
+    if (dto.instructions !== undefined) quiz.instructions = dto.instructions?.trim() || null;
     if (dto.duration_minutes) quiz.duration_minutes = dto.duration_minutes;
     if (dto.start_at) quiz.start_at = new Date(dto.start_at);
     if (dto.end_at) quiz.end_at = new Date(dto.end_at);
@@ -577,7 +577,7 @@ export class QuizzesService {
           sequence: q.sequence ?? idx + 1,
           question_text: q.question_text.trim(),
           ...normalized[idx],
-          explanation: q.explanation?.trim() ?? null,
+          explanation: q.explanation?.trim() || null,
           marks: q.marks ?? 1,
         }),
       );

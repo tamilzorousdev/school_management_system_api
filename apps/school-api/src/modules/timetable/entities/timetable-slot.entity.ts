@@ -36,7 +36,7 @@ export class TimetableSlot {
   @Column({ type: 'int', nullable: true })
   teacher_user_id: number | null;
 
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 30, nullable: true })
   room: string | null;
 
   @CreateDateColumn({ type: 'timestamptz' })

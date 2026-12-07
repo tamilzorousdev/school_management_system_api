@@ -1,4 +1,4 @@
-import { ValidationError, ValidationPipe } from '@nestjs/common';
+import { ArgumentMetadata, PipeTransform, ValidationError, ValidationPipe } from '@nestjs/common';
 import { AppException, FieldError } from '../exceptions/app.exception';
 
 export function flattenValidationErrors(errors: ValidationError[], parent = ''): FieldError[] {
@@ -9,12 +9,25 @@ export function flattenValidationErrors(errors: ValidationError[], parent = ''):
   });
 }
 
-export function createValidationPipe(): ValidationPipe {
+function buildValidationPipe(enableImplicitConversion: boolean): ValidationPipe {
   return new ValidationPipe({
     whitelist: true,
     forbidNonWhitelisted: true,
     transform: true,
-    transformOptions: { enableImplicitConversion: true },
+    transformOptions: { enableImplicitConversion },
     exceptionFactory: (errors) => AppException.validation(flattenValidationErrors(errors)),
   });
+}
+
+class AppValidationPipe implements PipeTransform {
+  private readonly bodyPipe = buildValidationPipe(false);
+  private readonly queryPipe = buildValidationPipe(true);
+
+  transform(value: unknown, metadata: ArgumentMetadata): Promise<unknown> {
+    return (metadata.type === 'body' ? this.bodyPipe : this.queryPipe).transform(value, metadata);
+  }
+}
+
+export function createValidationPipe(): PipeTransform {
+  return new AppValidationPipe();
 }

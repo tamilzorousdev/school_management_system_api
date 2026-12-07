@@ -47,11 +47,13 @@ import {
   TimelineAction,
 } from '../entities/alumni-records.entity';
 
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const emptyToNull = ({ value }: { value: unknown }) =>
   typeof value === 'string' && value.trim() === '' ? null : typeof value === 'string' ? value.trim() : value;
 const mobileOrNull = ({ value }: { value: unknown }) =>
   value === '' || value === null ? null : normalizeMobile(value);
 const notNull = (_object: unknown, value: unknown) => value !== null;
+const defined = (_object: unknown, value: unknown) => value !== undefined;
 const currentYear = () => new Date().getFullYear();
 
 export class AlumniQueryDto extends ListQueryDto {
@@ -166,7 +168,7 @@ export class AlumniContactInputDto {
   linkedin_url?: string | null;
 
   @ApiPropertyOptional({ example: true, description: 'The alumnus agrees to be contacted by the school' })
-  @IsOptional()
+  @ValidateIf(defined)
   @IsBoolean()
   contact_consent?: boolean;
 
@@ -382,8 +384,8 @@ export class HistoryRowInputDto {
 
 export class UpdateAlumniDto extends AlumniProfileInputDto {
   @ApiPropertyOptional({ example: 'Priya' })
-  @IsOptional()
-  @Transform(emptyToNull)
+  @ValidateIf(defined)
+  @Transform(trim)
   @IsString()
   @Length(1, 60)
   first_name?: string;
@@ -466,7 +468,7 @@ export class RejectSubmissionDto {
 
 export class PublicRegisterDto extends AlumniDetailsInputDto {
   @ApiProperty({ example: 'Priya' })
-  @Transform(emptyToNull)
+  @Transform(trim)
   @IsString()
   @Length(1, 60)
   first_name: string;

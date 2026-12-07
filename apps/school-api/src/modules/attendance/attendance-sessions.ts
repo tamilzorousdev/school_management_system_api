@@ -45,10 +45,10 @@ export function slotPeriods(mode: AttendanceMode, teachingPeriods: number): numb
 export function resolveSlot(
   mode: AttendanceMode,
   teachingPeriods: number,
-  input: { session?: AttendanceSessionName; period?: number },
+  input: { session?: AttendanceSessionName; period?: number | null },
 ): AttendanceSlot {
   if (mode === 'session') return slotOfSession(resolveSession(input));
-  if (input.period === undefined || input.period === 0) {
+  if (input.period == null || input.period === 0) {
     return input.session ? slotOfSession(input.session) : { session: 'morning', period: 1 };
   }
   if (input.period > teachingPeriods) {
@@ -72,9 +72,12 @@ export function sessionOf(period: number): AttendanceSessionName | null {
   return ATTENDANCE_SESSIONS.find((name) => SESSION_PERIOD[name] === period) ?? null;
 }
 
-export function resolveSession(input: { session?: AttendanceSessionName; period?: number }): AttendanceSessionName {
+export function resolveSession(input: {
+  session?: AttendanceSessionName;
+  period?: number | null;
+}): AttendanceSessionName {
   if (input.session) return input.session;
-  if (input.period === undefined || input.period === 0) return 'morning';
+  if (input.period == null || input.period === 0) return 'morning';
   const session = sessionOf(input.period);
   if (!session) {
     throw AppException.badRequest(

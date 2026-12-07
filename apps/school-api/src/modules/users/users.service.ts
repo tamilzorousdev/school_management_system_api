@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
+import { DataSource, IsNull, QueryFailedError, Repository, SelectQueryBuilder } from 'typeorm';
 import { AppException, AuthUser, listQuery, Paginated } from '@app/common';
 import { ROLES } from '../access/access.catalog';
 import { AccessService } from '../access/access.service';
@@ -125,23 +125,25 @@ export class UsersService {
     await this.assertMobileFree(dto.mobile);
     const roles = await this.access.resolveRoles(dto.role_codes, actor.roles);
 
-    const id = await this.dataSource.transaction(async (manager) => {
-      const user = await manager.save(
-        manager.create(User, {
-          school_id: schoolId,
-          name: dto.name,
-          mobile: dto.mobile,
-          email: dto.email ?? null,
-          status: dto.status ?? 'active',
-          language: dto.language ?? 'en',
-        }),
-      );
-      await manager.insert(
-        UserRole,
-        roles.map((role) => ({ user_id: user.id, role_id: role.id })),
-      );
-      return user.id;
-    });
+    const id = await this.dataSource
+      .transaction(async (manager) => {
+        const user = await manager.save(
+          manager.create(User, {
+            school_id: schoolId,
+            name: dto.name,
+            mobile: dto.mobile,
+            email: dto.email ?? null,
+            status: dto.status ?? 'active',
+            language: dto.language ?? 'en',
+          }),
+        );
+        await manager.insert(
+          UserRole,
+          roles.map((role) => ({ user_id: user.id, role_id: role.id })),
+        );
+        return user.id;
+      })
+      .catch((error: unknown) => this.rethrowMobileTaken(error));
     return this.profile(id);
   }
 
@@ -155,20 +157,22 @@ export class UsersService {
       throw AppException.badRequest('You cannot remove your own admin access');
     }
 
-    await this.dataSource.transaction(async (manager) => {
-      const fields = Object.fromEntries(Object.entries(dto).filter(([key]) => key !== 'role_codes'));
-      if (Object.keys(fields).length) await manager.update(User, id, fields);
-      if (roles) {
-        await manager.delete(UserRole, { user_id: id });
-        await manager.insert(
-          UserRole,
-          roles.map((role) => ({ user_id: id, role_id: role.id })),
-        );
-      }
-      if (dto.status === 'inactive' || (dto.mobile && dto.mobile !== user.mobile)) {
-        await this.signOutEverywhere(id, manager.getRepository(UserSession), manager.getRepository(UserDevice));
-      }
-    });
+    await this.dataSource
+      .transaction(async (manager) => {
+        const fields = Object.fromEntries(Object.entries(dto).filter(([key]) => key !== 'role_codes'));
+        if (Object.keys(fields).length) await manager.update(User, id, fields);
+        if (roles) {
+          await manager.delete(UserRole, { user_id: id });
+          await manager.insert(
+            UserRole,
+            roles.map((role) => ({ user_id: id, role_id: role.id })),
+          );
+        }
+        if (dto.status === 'inactive' || (dto.mobile && dto.mobile !== user.mobile)) {
+          await this.signOutEverywhere(id, manager.getRepository(UserSession), manager.getRepository(UserDevice));
+        }
+      })
+      .catch((error: unknown) => this.rethrowMobileTaken(error));
     return this.profile(id);
   }
 
@@ -189,6 +193,13 @@ export class UsersService {
   ): Promise<void> {
     await sessions.update({ user_id: userId, revoked_at: IsNull() }, { revoked_at: new Date() });
     await devices.delete({ user_id: userId });
+  }
+
+  private rethrowMobileTaken(error: unknown): never {
+    if (error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === '23505') {
+      throw AppException.conflict('A user with this mobile number already exists', 'MOBILE_TAKEN');
+    }
+    throw error;
   }
 
   private async assertMobileFree(mobile: string): Promise<void> {

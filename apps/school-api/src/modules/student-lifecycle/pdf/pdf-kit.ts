@@ -1,6 +1,27 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import PDFDocument from 'pdfkit';
 
 export type Pdf = PDFKit.PDFDocument;
+
+export const PDF_FONT_DIR = join(__dirname, '..', '..', '..', 'assets', 'fonts');
+
+let unicodeFonts: { regular: Buffer; bold: Buffer } | null = null;
+
+function loadUnicodeFonts(): { regular: Buffer; bold: Buffer } {
+  unicodeFonts ??= {
+    regular: readFileSync(join(PDF_FONT_DIR, 'HindMadurai-Regular.ttf')),
+    bold: readFileSync(join(PDF_FONT_DIR, 'HindMadurai-Bold.ttf')),
+  };
+  return unicodeFonts;
+}
+
+export function pdfFonts(doc: Pdf): { regular: string; bold: string } {
+  const fonts = loadUnicodeFonts();
+  doc.registerFont('Body', fonts.regular);
+  doc.registerFont('BodyBold', fonts.bold);
+  return { regular: 'Body', bold: 'BodyBold' };
+}
 
 export const BRAND = {
   green: '#159053',

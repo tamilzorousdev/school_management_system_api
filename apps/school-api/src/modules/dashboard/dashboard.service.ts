@@ -69,7 +69,7 @@ export class DashboardService {
   }
 
   private async staffCounts(schoolId: number): Promise<DashboardStaffDto> {
-    const insights = await this.staff.insights(schoolId);
+    const insights = await this.staff.insights(schoolId, true);
     return { total: insights.total_staff, teachers: insights.total_teachers, need_attention: insights.need_attention };
   }
 

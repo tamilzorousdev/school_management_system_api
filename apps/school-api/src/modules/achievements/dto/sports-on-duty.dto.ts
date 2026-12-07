@@ -1,16 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import {
-  ArrayNotEmpty,
-  IsArray,
-  IsDateString,
-  IsIn,
-  IsInt,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  MaxLength,
-} from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { ArrayNotEmpty, IsArray, IsIn, IsInt, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsCalendarDateTime } from '../../../shared/dates';
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 export class CreateSportsOnDutyDto {
   @ApiProperty({ type: [Number], example: [12, 15] })
@@ -20,23 +13,23 @@ export class CreateSportsOnDutyDto {
   student_ids: number[];
 
   @ApiProperty({ example: 'Football' })
+  @Transform(trim)
   @IsString()
-  @IsNotEmpty()
-  @MaxLength(80)
+  @Length(1, 80)
   sport_name: string;
 
   @ApiProperty({ example: 'District Tournament' })
+  @Transform(trim)
   @IsString()
-  @IsNotEmpty()
-  @MaxLength(120)
+  @Length(1, 120)
   title: string;
 
   @ApiProperty({ example: '2026-11-14' })
-  @IsDateString()
+  @IsCalendarDateTime()
   from_date: string;
 
   @ApiProperty({ example: '2026-11-16' })
-  @IsDateString()
+  @IsCalendarDateTime()
   to_date: string;
 
   @ApiPropertyOptional({ example: 'morning', enum: ['morning', 'afternoon'] })
@@ -60,24 +53,26 @@ export class CreateSportsOnDutyDto {
 export class UpdateSportsOnDutyDto {
   @ApiPropertyOptional({ example: 'Football' })
   @IsOptional()
+  @Transform(trim)
   @IsString()
-  @MaxLength(80)
+  @Length(1, 80)
   sport_name?: string;
 
   @ApiPropertyOptional({ example: 'District Tournament' })
   @IsOptional()
+  @Transform(trim)
   @IsString()
-  @MaxLength(120)
+  @Length(1, 120)
   title?: string;
 
   @ApiPropertyOptional({ example: '2026-11-14' })
   @IsOptional()
-  @IsDateString()
+  @IsCalendarDateTime()
   from_date?: string;
 
   @ApiPropertyOptional({ example: '2026-11-16' })
   @IsOptional()
-  @IsDateString()
+  @IsCalendarDateTime()
   to_date?: string;
 
   @ApiPropertyOptional({ example: 'morning', enum: ['morning', 'afternoon'] })
@@ -101,7 +96,7 @@ export class UpdateSportsOnDutyDto {
 export class SportsOnDutyQueryDto {
   @ApiPropertyOptional({ example: '2026-11-14' })
   @IsOptional()
-  @IsDateString()
+  @IsCalendarDateTime()
   date?: string;
 
   @ApiPropertyOptional()
