@@ -727,8 +727,13 @@ export class ChatService {
     party: ChatParty | null = null,
   ): Promise<ChatThreadDto> {
     const schoolId = schoolIdOverride ?? (await this.resolveActorSchool(actor));
+    const others = [...new Set(dto.member_user_ids ?? [])].filter((id) => id !== actor.id);
+    if (!others.length) {
+      throw AppException.validation([{ field: 'member_user_ids', message: 'Pick at least one person' }]);
+    }
+    await this.assertInDirectory(schoolId, others, 'member_user_ids');
     const yearId = await currentYearId(this.dataSource.manager, schoolId);
-    const memberUserIds = [...new Set([actor.id, ...(dto.member_user_ids ?? [])])];
+    const memberUserIds = [actor.id, ...others];
     const sides = await this.memberSides(memberUserIds, party ?? 'teacher');
     const thread = await this.dataSource.transaction(async (manager) => {
       const created = await manager.save(
@@ -767,11 +772,7 @@ export class ChatService {
     const thread = await this.groupThread(threadId, schoolId);
     if (schoolId === null) await this.assertActiveMember(thread.id, actor.id);
     const wanted = [...new Set(dto.user_ids ?? [])].filter((id) => id !== actor.id);
-    const allowed = new Set((await this.directoryIds(thread.school_id, wanted)).map(Number));
-    const outside = wanted.filter((id) => !allowed.has(id));
-    if (outside.length) {
-      throw AppException.validation([{ field: 'user_ids', message: 'Add only teachers and parents of this school' }]);
-    }
+    await this.assertInDirectory(thread.school_id, wanted, 'user_ids');
     const added: number[] = [];
     const events: ChatMessage[] = [];
     const sides = await this.memberSides(wanted, party ?? 'teacher');
@@ -971,6 +972,13 @@ export class ChatService {
     });
   }
 
+  private async assertInDirectory(schoolId: number, ids: number[], field: string): Promise<void> {
+    const allowed = new Set(await this.directoryIds(schoolId, ids));
+    if (ids.some((id) => !allowed.has(id))) {
+      throw AppException.validation([{ field, message: 'Add only teachers and parents of this school' }]);
+    }
+  }
+
   private async directoryIds(schoolId: number, ids: number[]): Promise<number[]> {
     if (!ids.length) return [];
     const rows: { id: number }[] = await this.dataSource.query(
@@ -1025,13 +1033,19 @@ export class ChatService {
     }));
   }
 
-  async directory(schoolId: number, query?: string): Promise<ChatDirectoryUserDto[]> {
+  async directory(schoolId: number, query?: string, excludeUserId?: number): Promise<ChatDirectoryUserDto[]> {
     const params: (number | string)[] = [schoolId];
     const words = (query ?? '').trim().split(/\s+/).filter(Boolean);
     const search = words.map((word) => {
       const index = params.push(`%${word.replace(/[\\%_]/g, (char) => `\\${char}`)}%`);
-      return `AND (u.name ILIKE $${index} OR u.mobile ILIKE $${index} OR u.email ILIKE $${index})`;
+      return `AND (u.name ILIKE $${index} OR u.mobile ILIKE $${index} OR u.email ILIKE $${index} OR EXISTS (
+           SELECT 1 FROM guardians sg_g
+           JOIN student_guardians sg_l ON sg_l.guardian_id = sg_g.id
+           JOIN students sg_s ON sg_s.id = sg_l.student_id AND sg_s.deleted_at IS NULL AND sg_s.status = 'active'
+           WHERE sg_g.user_id = u.id AND sg_g.school_id = $1 AND sg_g.deleted_at IS NULL
+             AND concat_ws(' ', sg_s.first_name, sg_s.last_name) ILIKE $${index}))`;
     });
+    if (excludeUserId) search.push(`AND u.id <> $${params.push(excludeUserId)}`);
     const rows: { id: number; name: string; is_teacher: boolean; is_parent: boolean }[] = await this.dataSource.query(
       `SELECT u.id, u.name,
               bool_or(r.code IN ('TEACHER', 'HOD', 'PRINCIPAL')) AS is_teacher,

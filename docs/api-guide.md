@@ -2229,7 +2229,9 @@ Socket events: `chat.deleted { thread_id, message_id, deleted_at }`, `chat.resto
 
 Messages in a group use the normal thread routes (`…/chat/threads/{id}/messages`). **Delete:** in the apps only the person who created the group can delete it (`403 NOT_GROUP_CREATOR`); the office can delete any group in its school. The group disappears from every member's list at once (socket event `chat.group_deleted { thread_id, title }`: remove it from the screen); its messages are kept for the office and the deletion is in the audit log. Deleting again gives `404 GROUP_NOT_FOUND`.
 
-**Directory.** `GET …/chat/directory?search=` rows also carry `children` (parents: `{ id, name, class_section }` this year), `classes` (teachers: `{ class_section, class_teacher }` this year) and `detail`, one line to show under the name, for example "Class teacher 7 - A · Teaches 3 - A · Parent of Harini Narayanan (7 - A)".
+**Create.** `member_user_ids` needs at least one teacher or parent of this school besides you; an empty list or anyone else (driver, office staff, another school) gives `400 VALIDATION_FAILED` on `member_user_ids`.
+
+**Directory.** `GET …/chat/directory?search=` matches the person's name, mobile or email, and for parents also their children's names (the apps title a parent row by the child). The mobile directories leave out the caller. Rows also carry `children` (parents: `{ id, name, class_section }` this year), `classes` (teachers: `{ class_section, class_teacher }` this year) and `detail`, one line to show under the name, for example "Class teacher 7 - A · Teaches 3 - A · Parent of Harini Narayanan (7 - A)".
 
 **Remove a member.** `DELETE /mobile/teacher/chat/groups/{id}/members/{userId}` (parent: `/mobile/parent/chat/groups/…`, office: `/admin/chat/groups/{id}/members/{userId}`) returns the current members. In the apps only the group admin can remove (`403 NOT_GROUP_ADMIN`); `400 USE_LEAVE_GROUP` for yourself, `404 MEMBER_NOT_FOUND` when they are not in the group.
 
