@@ -204,6 +204,7 @@ export class StudentProfileDto extends IdentityInputDto {
   @ValidateIf(notNull)
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   photo_file_id?: number | null;
 
   @ApiPropertyOptional({ default: false, description: 'Specially abled / CWSN child' })
@@ -244,7 +245,8 @@ export class CreateStudentDto extends StudentProfileDto {
     description: 'Leave empty to generate. Use it for students who already have a number.',
   })
   @IsOptional()
-  @Transform(trim)
+  @Transform(emptyToNull)
+  @ValidateIf(notNull)
   @Matches(/^[A-Za-z0-9/_-]{1,30}$/, { message: 'admission_no may use letters, digits, / _ and -' })
   admission_no?: string;
 
@@ -254,6 +256,7 @@ export class CreateStudentDto extends StudentProfileDto {
   @ApiProperty({ example: 4 })
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   class_id: number;
 
   @ApiPropertyOptional({ example: 11, nullable: true, type: Number })
@@ -261,6 +264,7 @@ export class CreateStudentDto extends StudentProfileDto {
   @ValidateIf(notNull)
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   section_id?: number | null;
 
   @ApiPropertyOptional({ example: 12, nullable: true, type: Number })
@@ -314,6 +318,7 @@ export class EnrollmentInputDto {
   @ApiProperty({ example: 4 })
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   class_id: number;
 
   @ApiPropertyOptional({ example: 11, nullable: true, type: Number })
@@ -321,6 +326,7 @@ export class EnrollmentInputDto {
   @ValidateIf(notNull)
   @IsInt()
   @Min(1)
+  @Max(2147483647)
   section_id?: number | null;
 
   @ApiPropertyOptional({ example: 12, nullable: true, type: Number })

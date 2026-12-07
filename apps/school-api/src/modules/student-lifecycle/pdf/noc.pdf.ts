@@ -1,4 +1,4 @@
-import { BRAND, createPdf, displayDate, renderPdf } from './pdf-kit';
+import { BRAND, createPdf, displayDate, pdfFonts, renderPdf } from './pdf-kit';
 
 export interface NocPdfLine {
   department: string;
@@ -24,7 +24,12 @@ export interface NocPdfData {
 }
 
 export async function nocPdf(data: NocPdfData): Promise<Buffer> {
-  const doc = createPdf({ size: 'A4', margin: 50, info: { Title: `No objection certificate ${data.student_name}` } });
+  const doc = createPdf({
+    size: 'A4',
+    margins: { top: 44, bottom: 16, left: 50, right: 50 },
+    info: { Title: `No objection certificate ${data.student_name}` },
+  });
+  const fonts = pdfFonts(doc);
   const left = 50;
   const width = 495.28;
 
@@ -33,12 +38,12 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
   const headerX = data.school_logo ? left + 66 : left;
   doc
     .fillColor(BRAND.dark)
-    .font('Helvetica-Bold')
+    .font(fonts.bold)
     .fontSize(18)
     .text(data.school_name, headerX, 38, { width: width - (headerX - left) });
   if (data.school_address) {
     doc
-      .font('Helvetica')
+      .font(fonts.regular)
       .fontSize(9)
       .fillColor(BRAND.muted)
       .text(data.school_address, headerX, doc.y + 2, { width: width - (headerX - left) });
@@ -52,12 +57,12 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
     .strokeColor(BRAND.line)
     .stroke();
   doc
-    .font('Helvetica-Bold')
+    .font(fonts.bold)
     .fontSize(15)
     .fillColor(BRAND.deep)
     .text('NO OBJECTION CERTIFICATE', left, ruleY + 16, { width, align: 'center', characterSpacing: 2 });
   doc
-    .font('Helvetica')
+    .font(fonts.regular)
     .fontSize(9.5)
     .fillColor(data.cleared ? BRAND.green : BRAND.muted)
     .text(data.cleared ? 'All departments have cleared' : 'Clearance in progress', left, doc.y + 4, {
@@ -76,9 +81,9 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
   ];
   let y = doc.y + 18;
   for (const [label, value] of facts) {
-    doc.font('Helvetica').fontSize(10).fillColor(BRAND.muted).text(label, left, y, { width: 160 });
+    doc.font(fonts.regular).fontSize(10).fillColor(BRAND.muted).text(label, left, y, { width: 160 });
     doc
-      .font('Helvetica-Bold')
+      .font(fonts.bold)
       .fontSize(10.5)
       .fillColor(BRAND.dark)
       .text(value, left + 165, y, { width: 330 });
@@ -97,7 +102,7 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
   let x = left;
   for (const column of columns) {
     doc
-      .font('Helvetica-Bold')
+      .font(fonts.bold)
       .fontSize(9.5)
       .fillColor('#ffffff')
       .text(column.label, x + 8, y + 8, { width: column.width - 12 });
@@ -117,7 +122,7 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
       ...values.map(
         (value, column) =>
           doc
-            .font('Helvetica')
+            .font(fonts.regular)
             .fontSize(9.5)
             .heightOfString(value, { width: columns[column].width - 12 }) + 14,
       ),
@@ -126,7 +131,7 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
     let cellX = left;
     values.forEach((value, column) => {
       doc
-        .font(column === 1 ? 'Helvetica-Bold' : 'Helvetica')
+        .font(column === 1 ? fonts.bold : fonts.regular)
         .fontSize(9.5)
         .fillColor(column === 1 && line.status === 'Cleared' ? BRAND.green : BRAND.dark)
         .text(value, cellX + 8, y + 8, { width: columns[column].width - 12 });
@@ -135,7 +140,7 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
     y += height;
   });
   doc
-    .font('Helvetica')
+    .font(fonts.regular)
     .fontSize(9.5)
     .fillColor(BRAND.muted)
     .text(
@@ -145,7 +150,7 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
       { width },
     );
 
-  const signY = Math.max(y + 110, 700);
+  const signY = Math.min(Math.max(y + 95, 700), 785);
   const signatures = ['Accounts', 'Class teacher', 'Principal'];
   const slot = width / signatures.length;
   signatures.forEach((label, index) => {
@@ -157,10 +162,10 @@ export async function nocPdf(data: NocPdfData): Promise<Buffer> {
       .strokeColor(BRAND.muted)
       .stroke();
     doc
-      .font('Helvetica')
+      .font(fonts.regular)
       .fontSize(9)
       .fillColor(BRAND.muted)
-      .text(label, slotX, signY + 6, { width: slot, align: 'center' });
+      .text(label, slotX, signY + 6, { width: slot, align: 'center', lineBreak: false });
   });
   doc.rect(0, 833.89, 595.28, 8).fill(BRAND.green);
   return renderPdf(doc);

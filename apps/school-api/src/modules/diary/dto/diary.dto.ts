@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   ValidateIf,
@@ -353,12 +354,14 @@ export class GradeHomeworkDto {
   @ApiPropertyOptional({ example: 9.5 })
   @IsOptional()
   @Min(0)
+  @Max(999.99)
   @IsNumber()
   marks?: number | null;
 
   @ApiPropertyOptional({ example: 10 })
   @IsOptional()
   @Min(0)
+  @Max(999.99)
   @IsNumber()
   max_marks?: number | null;
 

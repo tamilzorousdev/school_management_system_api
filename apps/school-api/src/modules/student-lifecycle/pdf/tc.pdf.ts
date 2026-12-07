@@ -1,4 +1,4 @@
-import { BRAND, createPdf, displayDate, renderPdf } from './pdf-kit';
+import { BRAND, createPdf, displayDate, pdfFonts, renderPdf } from './pdf-kit';
 
 export interface TcData {
   school_name: string;
@@ -28,23 +28,28 @@ export interface TcData {
 }
 
 export async function tcPdf(tc: TcData): Promise<Buffer> {
-  const doc = createPdf({ size: 'A4', margin: 50, info: { Title: `Transfer certificate ${tc.tc_no}` } });
+  const doc = createPdf({
+    size: 'A4',
+    margins: { top: 44, bottom: 16, left: 50, right: 50 },
+    info: { Title: `Transfer certificate ${tc.tc_no}` },
+  });
+  const fonts = pdfFonts(doc);
   const left = 50;
   const width = 495.28;
 
   doc.rect(0, 0, 595.28, 8).fill(BRAND.green);
-  if (tc.school_logo) doc.image(tc.school_logo, left, 34, { fit: [54, 54] });
-  const headerX = tc.school_logo ? left + 66 : left;
+  if (tc.school_logo) doc.image(tc.school_logo, left, 30, { fit: [50, 50] });
+  const headerX = tc.school_logo ? left + 62 : left;
   doc
     .fillColor(BRAND.dark)
-    .font('Helvetica-Bold')
-    .fontSize(18)
-    .text(tc.school_name, headerX, 38, { width: width - (headerX - left) });
+    .font(fonts.bold)
+    .fontSize(17)
+    .text(tc.school_name, headerX, 32, { width: width - (headerX - left) });
   const contact = [tc.school_address, tc.school_phone ? `Phone ${tc.school_phone}` : null, tc.school_email]
     .filter(Boolean)
     .join('  ·  ');
   doc
-    .font('Helvetica')
+    .font(fonts.regular)
     .fontSize(9)
     .fillColor(BRAND.muted)
     .text(contact, headerX, doc.y + 2, {
@@ -52,7 +57,7 @@ export async function tcPdf(tc: TcData): Promise<Buffer> {
     });
   if (tc.school_board) doc.text(`Affiliated board: ${tc.school_board}`, headerX, doc.y + 1);
 
-  const ruleY = Math.max(doc.y + 14, 104);
+  const ruleY = Math.max(doc.y + 10, 96);
   doc
     .moveTo(left, ruleY)
     .lineTo(left + width, ruleY)
@@ -60,19 +65,21 @@ export async function tcPdf(tc: TcData): Promise<Buffer> {
     .strokeColor(BRAND.line)
     .stroke();
   doc
-    .font('Helvetica-Bold')
-    .fontSize(15)
+    .font(fonts.bold)
+    .fontSize(14)
     .fillColor(BRAND.deep)
-    .text('TRANSFER CERTIFICATE', left, ruleY + 16, { width, align: 'center', characterSpacing: 2 });
+    .text('TRANSFER CERTIFICATE', left, ruleY + 12, { width, align: 'center', characterSpacing: 2 });
 
-  const metaY = doc.y + 10;
-  doc.font('Helvetica').fontSize(10).fillColor(BRAND.dark);
-  doc.text(`TC No: `, left, metaY, { continued: true }).font('Helvetica-Bold').text(tc.tc_no);
+  const metaY = doc.y + 8;
+  doc.font(fonts.regular).fontSize(9.5).fillColor(BRAND.dark);
+  doc.text(`TC No: `, left, metaY, { continued: true }).font(fonts.bold).text(tc.tc_no);
   const issued = displayDate(tc.issued_on);
-  const issuedWidth = doc.font('Helvetica-Bold').widthOfString(issued);
+  const issuedWidth = doc.font(fonts.bold).widthOfString(issued);
   doc.text(issued, left + width - issuedWidth, metaY, { lineBreak: false });
   const label = 'Date of issue: ';
-  doc.font('Helvetica').text(label, left + width - issuedWidth - doc.widthOfString(label), metaY, { lineBreak: false });
+  doc
+    .font(fonts.regular)
+    .text(label, left + width - issuedWidth - doc.widthOfString(label), metaY, { lineBreak: false });
 
   const rows: [string, string][] = [
     ['Name of the pupil', tc.student_name],
@@ -92,41 +99,70 @@ export async function tcPdf(tc: TcData): Promise<Buffer> {
     ['Remarks', tc.remarks ?? '—'],
   ];
 
-  let y = metaY + 34;
-  rows.forEach(([label, value], index) => {
-    const height = Math.max(26, doc.font('Helvetica-Bold').fontSize(10.5).heightOfString(value, { width: 270 }) + 14);
+  const tableStartY = metaY + 26;
+  const maxTableEnd = 720;
+  let valueFontSize = 10;
+  let labelFontSize = 9.5;
+  let minRowHeight = 25;
+  let rowPad = 12;
+  let rowHeights: number[] = [];
+
+  for (const scale of [
+    { v: 10, l: 9.5, min: 25, pad: 12 },
+    { v: 9, l: 9, min: 22, pad: 9 },
+    { v: 8, l: 8, min: 19, pad: 6 },
+    { v: 7.2, l: 7.2, min: 17, pad: 4 },
+  ]) {
+    valueFontSize = scale.v;
+    labelFontSize = scale.l;
+    minRowHeight = scale.min;
+    rowPad = scale.pad;
+    rowHeights = rows.map(([, value]) =>
+      Math.max(
+        minRowHeight,
+        doc.font(fonts.bold).fontSize(valueFontSize).heightOfString(value, { width: 270 }) + rowPad,
+      ),
+    );
+    const totalHeight = rowHeights.reduce((sum, h) => sum + h, 0);
+    if (tableStartY + totalHeight <= maxTableEnd) break;
+  }
+
+  let y = tableStartY;
+  rows.forEach(([rowLabel, value], index) => {
+    const height = rowHeights[index]!;
+    const textTop = Math.max(4, Math.floor(rowPad / 2));
     if (index % 2 === 0) doc.rect(left, y, width, height).fill('#f5f7f6');
     doc
-      .font('Helvetica')
-      .fontSize(10)
+      .font(fonts.regular)
+      .fontSize(labelFontSize)
       .fillColor(BRAND.muted)
-      .text(`${index + 1}.`, left + 10, y + 8, { width: 20 })
-      .text(label, left + 32, y + 8, { width: 180 });
+      .text(`${index + 1}.`, left + 10, y + textTop, { width: 20 })
+      .text(rowLabel, left + 32, y + textTop, { width: 180 });
     doc
-      .font('Helvetica-Bold')
-      .fontSize(10.5)
+      .font(fonts.bold)
+      .fontSize(valueFontSize)
       .fillColor(BRAND.dark)
-      .text(value, left + 215, y + 7, { width: 270 });
+      .text(value, left + 215, y + textTop - 0.5, { width: 270 });
     y += height;
   });
   doc
-    .rect(left, metaY + 34, width, y - (metaY + 34))
+    .rect(left, tableStartY, width, y - tableStartY)
     .lineWidth(0.6)
     .strokeColor(BRAND.line)
     .stroke();
 
   doc
-    .font('Helvetica')
-    .fontSize(9.5)
+    .font(fonts.regular)
+    .fontSize(9)
     .fillColor(BRAND.muted)
-    .text('Certified that the above information is in accordance with the school admission register.', left, y + 22, {
+    .text('Certified that the above information is in accordance with the school admission register.', left, y + 14, {
       width,
     });
 
-  const signY = Math.max(y + 110, 700);
+  const signY = Math.min(Math.max(y + 68, 735), 785);
   const signatures = ['Prepared by', 'Class teacher', 'Principal'];
   const slot = width / signatures.length;
-  signatures.forEach((label, index) => {
+  signatures.forEach((sigLabel, index) => {
     const x = left + index * slot;
     doc
       .moveTo(x + 15, signY)
@@ -135,10 +171,10 @@ export async function tcPdf(tc: TcData): Promise<Buffer> {
       .strokeColor(BRAND.muted)
       .stroke();
     doc
-      .font('Helvetica')
+      .font(fonts.regular)
       .fontSize(9)
       .fillColor(BRAND.muted)
-      .text(label, x, signY + 6, { width: slot, align: 'center' });
+      .text(sigLabel, x, signY + 6, { width: slot, align: 'center', lineBreak: false });
   });
   doc.rect(0, 833.89, 595.28, 8).fill(BRAND.green);
   return renderPdf(doc);

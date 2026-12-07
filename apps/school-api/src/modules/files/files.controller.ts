@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiProduces, ApiTags
 import { ApiEnvelope, ApiErrors, AuthUser, CurrentUser, Public, ResponseMessage } from '@app/common';
 import { FileContentQueryDto, FileDto, UPLOAD_SCHEMA, UploadFileDto } from './dto/file.dto';
 import { FilesService, UploadedFileInput } from './files.service';
+import { FileTooLargeInterceptor } from './upload-limit';
 
 @ApiTags('Files')
 @Controller('files')
@@ -24,17 +25,17 @@ export class FilesController {
 
   @Post()
   @ApiBearerAuth()
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileTooLargeInterceptor, FileInterceptor('file'))
   @ResponseMessage('File uploaded')
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: UPLOAD_SCHEMA })
   @ApiOperation({
     summary: 'Upload one file (multipart field "file")',
     description:
-      'Images are rotated from EXIF, resized to at most 1600px and get a 320px thumbnail. Max size comes from FILE_MAX_MB (default 10 MB).',
+      'Images are rotated from EXIF, resized to at most 1600px and get a 320px thumbnail. Max size: FILE_MAX_MB (default 10 MB) for images and documents, 25 MB for audio and video. A larger file gets 400 FILE_TOO_LARGE.',
   })
   @ApiEnvelope(FileDto, { status: HttpStatus.CREATED, message: 'File uploaded' })
-  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.UNAUTHORIZED, HttpStatus.PAYLOAD_TOO_LARGE)
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.UNAUTHORIZED)
   upload(
     @UploadedFile() file: UploadedFileInput | undefined,
     @Body() dto: UploadFileDto,

@@ -314,6 +314,7 @@ export class AlumniSubmissionsService {
   }
 
   private async schoolByCode(code: string): Promise<SchoolRow> {
+    if (!code || code.includes('\0')) throw AppException.notFound('School not found', 'SCHOOL_NOT_FOUND');
     const [row] = (await this.dataSource.query(
       `SELECT id, code, name, logo_file_id FROM schools WHERE upper(code) = upper($1) AND deleted_at IS NULL`,
       [code],

@@ -10,19 +10,21 @@ export class UserDevicesService {
 
   async register(userId: number, sessionId: number | null, dto: RegisterDeviceDto): Promise<UserDevice> {
     const token = deviceToken(dto);
-    const existing = await this.devices.findOneBy({ fcm_token: token });
-    const device = this.devices.merge(existing ?? this.devices.create(), {
-      user_id: userId,
-      session_id: sessionId,
-      fcm_token: token,
-      platform: dto.platform,
-      app: dto.app ?? null,
-      onesignal_app_id: dto.onesignal_app_id ?? null,
-      device_name: dto.device_name ?? null,
-      app_version: dto.app_version ?? null,
-      last_seen_at: new Date(),
-    });
-    return this.devices.save(device);
+    await this.devices.upsert(
+      {
+        user_id: userId,
+        session_id: sessionId,
+        fcm_token: token,
+        platform: dto.platform,
+        app: dto.app ?? null,
+        onesignal_app_id: dto.onesignal_app_id ?? null,
+        device_name: dto.device_name ?? null,
+        app_version: dto.app_version ?? null,
+        last_seen_at: new Date(),
+      },
+      ['fcm_token'],
+    );
+    return this.devices.findOneByOrFail({ fcm_token: token });
   }
 
   async remove(userId: number, fcmToken: string): Promise<void> {

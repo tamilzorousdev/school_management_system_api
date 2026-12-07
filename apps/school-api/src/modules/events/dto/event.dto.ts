@@ -16,7 +16,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ListQueryDto, PaginationDto, toBoolean } from '@app/common';
-import { IsDateOnly } from '../../../shared/dates';
+import { IsCalendarDateTime, IsDateOnly } from '../../../shared/dates';
 import { RefDto } from '../../students/dto/student-response.dto';
 import {
   EVENT_AUDIENCES,
@@ -63,12 +63,14 @@ export class EventInputDto {
     description: '24-hour HH:MM; empty = all day',
   })
   @IsOptional()
+  @Transform(trimToNull)
   @ValidateIf(notNull)
   @Matches(TIME, { message: 'start_time must be HH:MM' })
   start_time?: string | null;
 
   @ApiPropertyOptional({ example: '12:30', nullable: true, type: String })
   @IsOptional()
+  @Transform(trimToNull)
   @ValidateIf(notNull)
   @Matches(TIME, { message: 'end_time must be HH:MM' })
   end_time?: string | null;
@@ -125,9 +127,11 @@ export class EventInputDto {
     description: 'Last time to reply; empty = until the event starts',
   })
   @IsOptional()
+  @Transform(trimToNull)
   @ValidateIf(notNull)
   @Matches(ISO_WITH_ZONE, { message: 'rsvp_deadline must include the time zone, for example +05:30' })
   @IsISO8601({ strict: true }, { message: 'rsvp_deadline must be a date and time' })
+  @IsCalendarDateTime({ message: 'rsvp_deadline must be a date and time' })
   rsvp_deadline?: string | null;
 
   @ApiPropertyOptional({ example: true, description: 'Publish now and tell the parents; false keeps a draft' })

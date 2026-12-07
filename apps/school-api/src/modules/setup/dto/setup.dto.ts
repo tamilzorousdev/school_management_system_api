@@ -19,7 +19,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto, toBoolean } from '@app/common';
-import { IsDateOnly } from '../../../shared/dates';
+import { IsCalendarDate, IsDateOnly } from '../../../shared/dates';
 import { RefDto } from '../../students/dto/student-response.dto';
 import { ACADEMIC_YEAR_STATUSES, AcademicYearStatus } from '../entities/academic-year.entity';
 import { HOLIDAY_TYPES, HolidayType } from '../entities/holiday.entity';
@@ -376,7 +376,7 @@ export class HolidayInputDto {
   @IsOptional()
   @Transform(emptyToNull)
   @ValidateIf((_object, value) => value !== null)
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'end_date must be a date in YYYY-MM-DD format' })
+  @IsCalendarDate('end_date must be a date in YYYY-MM-DD format')
   end_date?: string | null;
 
   @ApiProperty({ example: 'Deepavali' })

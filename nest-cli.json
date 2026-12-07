@@ -6,6 +6,7 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "tsConfigPath": "tsconfig.build.json",
+    "assets": [{ "include": "assets/**/*", "outDir": "dist/apps/school-api/src" }],
     "plugins": [
       {
         "name": "@nestjs/swagger",

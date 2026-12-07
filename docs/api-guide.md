@@ -2728,7 +2728,7 @@ Check-in, check-out, my attendance and my own leave use `/me/staff/*` like any s
 
 ## Files
 
-- Upload: `POST /files` as `multipart/form-data` with field `file` and optional `purpose` (snake_case). Images, PDF, Word, Excel and CSV; 10 MB by default.
+- Upload: `POST /files` as `multipart/form-data` with field `file` and optional `purpose` (snake_case). Images, PDF, Word, Excel and CSV up to `FILE_MAX_MB` (10 MB by default); voice and video up to 25 MB. A larger file gets `400 FILE_TOO_LARGE` ("The file is larger than N MB"); the server stops reading the upload as soon as it passes the largest limit.
 - The response has `url` and, for images, `thumbnail_url`. Both are signed links that work without a token until `url_expires_at` (1 hour). After that, call `GET /files/{id}` for fresh links.
 - Other records store the file `id`, never the URL.
 - Gallery photos and videos are not uploaded through `/files`: use the gallery upload endpoints. Their signed links are under `/files/gallery/{id}/content` and accept `Range`.

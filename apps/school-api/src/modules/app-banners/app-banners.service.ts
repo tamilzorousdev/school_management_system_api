@@ -79,10 +79,10 @@ export class AppBannersService {
 
   async update(schoolId: number, id: number, dto: UpdateAppBannerDto): Promise<AppBannerDto> {
     const row = await this.find(schoolId, id);
+    const previousImageId = row.image_file_id;
     const merged = this.banners.merge(row, dto);
     this.assertDates(merged.starts_on, merged.ends_on);
-    if (dto.image_file_id && dto.image_file_id !== row.image_file_id)
-      await this.assertImage(schoolId, dto.image_file_id);
+    if (dto.image_file_id && dto.image_file_id !== previousImageId) await this.assertImage(schoolId, dto.image_file_id);
     await this.banners.save(merged);
     return this.get(schoolId, id);
   }

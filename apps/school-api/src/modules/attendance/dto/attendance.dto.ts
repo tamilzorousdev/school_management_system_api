@@ -43,15 +43,18 @@ export class RosterQueryDto {
 
   @ApiPropertyOptional({
     example: 3,
+    nullable: true,
+    type: Number,
     description:
       'Period mode (school attendance_mode = period): the teaching period, 1 to the last period of the bell schedule. Session mode: 1 = morning, 5 = afternoon, other periods give 400 PERIOD_NOT_ALLOWED.',
   })
   @IsOptional()
+  @ValidateIf((_dto, value) => value !== null)
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(12)
-  period?: number;
+  period?: number | null;
 }
 
 const STATUS_LETTERS: Record<string, AttendanceStatus> = { P: 'present', A: 'absent', L: 'late', OD: 'od', O: 'od' };
@@ -95,15 +98,18 @@ export class MarkAttendanceDto {
 
   @ApiPropertyOptional({
     example: 3,
+    nullable: true,
+    type: Number,
     description:
       'Period mode (school attendance_mode = period): the teaching period, 1 to the last period of the bell schedule. Session mode: 1 = morning, 5 = afternoon, other periods give 400 PERIOD_NOT_ALLOWED.',
   })
   @IsOptional()
+  @ValidateIf((_dto, value) => value !== null)
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(12)
-  period?: number;
+  period?: number | null;
 
   @ApiPropertyOptional({ example: 3, nullable: true, type: Number, description: 'Subject for period attendance' })
   @IsOptional()
@@ -135,15 +141,18 @@ export class MarkSomeAttendanceDto {
 
   @ApiPropertyOptional({
     example: 3,
+    nullable: true,
+    type: Number,
     description:
       'Period mode (school attendance_mode = period): the teaching period, 1 to the last period of the bell schedule. Session mode: 1 = morning, 5 = afternoon, other periods give 400 PERIOD_NOT_ALLOWED.',
   })
   @IsOptional()
+  @ValidateIf((_dto, value) => value !== null)
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(12)
-  period?: number;
+  period?: number | null;
 
   @ApiProperty({
     type: [MarkItemDto],
@@ -192,15 +201,18 @@ export class SessionBoardQueryDto extends BoardQueryDto {
 
   @ApiPropertyOptional({
     example: 3,
+    nullable: true,
+    type: Number,
     description:
       'Period mode (school attendance_mode = period): the teaching period, 1 to the last period of the bell schedule. Session mode: 1 = morning, 5 = afternoon, other periods give 400 PERIOD_NOT_ALLOWED.',
   })
   @IsOptional()
+  @ValidateIf((_dto, value) => value !== null)
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(12)
-  period?: number;
+  period?: number | null;
 }
 
 export class MonthQueryDto {
@@ -695,15 +707,18 @@ export class BulkSectionMarkDto {
 
   @ApiPropertyOptional({
     example: 3,
+    nullable: true,
+    type: Number,
     description:
       'Period mode (school attendance_mode = period): the teaching period, 1 to the last period of the bell schedule. Session mode: 1 = morning, 5 = afternoon, other periods give 400 PERIOD_NOT_ALLOWED.',
   })
   @IsOptional()
+  @ValidateIf((_dto, value) => value !== null)
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(12)
-  period?: number;
+  period?: number | null;
 
   @ApiProperty({ enum: ATTENDANCE_STATUSES, example: 'present', description: 'Status for every student' })
   @IsIn(ATTENDANCE_STATUSES)

@@ -1,11 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsBoolean,
-  IsDateString,
   IsIn,
   IsInt,
   IsNumber,
@@ -14,11 +13,17 @@ import {
   Length,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '@app/common';
+import { IsCalendarDateTime } from '../../../shared/dates';
 import { QUIZ_STATUSES, QuizStatus } from '../entities/online-quiz.entity';
 import { MAX_OPTIONS, MIN_OPTIONS, QUESTION_TYPES, QuestionType } from '../quiz-questions.logic';
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+const trimToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
+const notNull = (_object: unknown, value: unknown) => value !== null;
 
 export class QuizOptionDto {
   @ApiProperty({ example: 'A' })
@@ -37,6 +42,7 @@ export class QuizQuestionInputDto {
   sequence?: number;
 
   @ApiProperty({ example: 'What is the capital of France?' })
+  @Transform(trim)
   @IsString()
   @Length(3, 1000)
   question_text: string;
@@ -66,10 +72,16 @@ export class QuizQuestionInputDto {
   @IsString()
   correct_option: string;
 
-  @ApiPropertyOptional({ example: 'Paris is the capital and most populous city of France.' })
+  @ApiPropertyOptional({
+    example: 'Paris is the capital and most populous city of France.',
+    nullable: true,
+    type: String,
+  })
   @IsOptional()
+  @Transform(trimToNull)
+  @ValidateIf(notNull)
   @IsString()
-  explanation?: string;
+  explanation?: string | null;
 
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()
@@ -99,19 +111,28 @@ export class CreateQuizDto {
   teacher_user_id?: number;
 
   @ApiProperty({ example: 'Unit 1 Science Quiz' })
+  @Transform(trim)
   @IsString()
   @Length(3, 150)
   title: string;
 
-  @ApiPropertyOptional({ example: 'Covers chapter 1 and 2.' })
+  @ApiPropertyOptional({ example: 'Covers chapter 1 and 2.', nullable: true, type: String })
   @IsOptional()
+  @Transform(trimToNull)
+  @ValidateIf(notNull)
   @IsString()
-  description?: string;
+  description?: string | null;
 
-  @ApiPropertyOptional({ example: 'Attempt all questions. Each correct answer carries 1 mark.' })
+  @ApiPropertyOptional({
+    example: 'Attempt all questions. Each correct answer carries 1 mark.',
+    nullable: true,
+    type: String,
+  })
   @IsOptional()
+  @Transform(trimToNull)
+  @ValidateIf(notNull)
   @IsString()
-  instructions?: string;
+  instructions?: string | null;
 
   @ApiPropertyOptional({
     example: 5,
@@ -131,11 +152,11 @@ export class CreateQuizDto {
   duration_minutes: number;
 
   @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
-  @IsDateString()
+  @IsCalendarDateTime()
   start_at: string;
 
   @ApiProperty({ example: '2026-11-20T18:00:00.000Z' })
-  @IsDateString()
+  @IsCalendarDateTime()
   end_at: string;
 
   @ApiPropertyOptional({ example: false })
@@ -169,19 +190,24 @@ export class CreateQuizDto {
 export class UpdateQuizDto {
   @ApiPropertyOptional({ example: 'Updated Quiz Title' })
   @IsOptional()
+  @Transform(trim)
   @IsString()
   @Length(3, 150)
   title?: string;
 
-  @ApiPropertyOptional({ example: 'Updated description' })
+  @ApiPropertyOptional({ example: 'Updated description', nullable: true, type: String })
   @IsOptional()
+  @Transform(trimToNull)
+  @ValidateIf(notNull)
   @IsString()
-  description?: string;
+  description?: string | null;
 
-  @ApiPropertyOptional({ example: 'Updated instructions' })
+  @ApiPropertyOptional({ example: 'Updated instructions', nullable: true, type: String })
   @IsOptional()
+  @Transform(trimToNull)
+  @ValidateIf(notNull)
   @IsString()
-  instructions?: string;
+  instructions?: string | null;
 
   @ApiPropertyOptional({ example: 6 })
   @IsOptional()
@@ -198,12 +224,12 @@ export class UpdateQuizDto {
 
   @ApiPropertyOptional({ example: '2026-11-20T11:00:00.000Z' })
   @IsOptional()
-  @IsDateString()
+  @IsCalendarDateTime()
   start_at?: string;
 
   @ApiPropertyOptional({ example: '2026-11-20T19:00:00.000Z' })
   @IsOptional()
-  @IsDateString()
+  @IsCalendarDateTime()
   end_at?: string;
 
   @ApiPropertyOptional({ example: false })
@@ -237,6 +263,7 @@ export class UpdateQuizDto {
 
 export class RejectQuizDto {
   @ApiProperty({ example: 'Please add at least 10 questions and revise question 3.' })
+  @Transform(trim)
   @IsString()
   @Length(3, 500)
   reason: string;
@@ -251,6 +278,9 @@ export class UpdateQuizPermissionsDto {
   @ApiPropertyOptional({ example: [10, 15] })
   @IsOptional()
   @IsArray()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(2147483647, { each: true })
   permitted_user_ids?: number[];
 }
 

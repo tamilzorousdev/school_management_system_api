@@ -9,7 +9,9 @@ import {
   IsOptional,
   IsString,
   Length,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
 import { IsDateOnly } from '../../../shared/dates';
@@ -166,23 +168,31 @@ export class PromotionDto {
   @ApiProperty({ example: 7, description: 'Class in the current year' })
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(2147483647)
   from_class_id: number;
 
   @ApiPropertyOptional({ example: 3, description: 'Section in the current year' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(2147483647)
   from_section_id?: number;
 
   @ApiProperty({ example: 8, description: 'Class for next year' })
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(2147483647)
   to_class_id: number;
 
   @ApiPropertyOptional({ example: 21, description: 'Section in next year. Leave out to allocate later.' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(2147483647)
   to_section_id?: number;
 
   @ApiPropertyOptional({ type: [Number], description: 'Promote only these students. Leave out for the whole class.' })
@@ -190,6 +200,8 @@ export class PromotionDto {
   @IsArray()
   @ArrayMaxSize(500)
   @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(2147483647, { each: true })
   student_ids?: number[];
 
   @ApiPropertyOptional({ type: [Number], description: 'Students who repeat the same class next year' })
@@ -197,6 +209,8 @@ export class PromotionDto {
   @IsArray()
   @ArrayMaxSize(500)
   @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(2147483647, { each: true })
   detained_ids?: number[];
 }
 

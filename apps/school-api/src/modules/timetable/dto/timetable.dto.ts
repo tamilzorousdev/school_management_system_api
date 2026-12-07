@@ -116,6 +116,8 @@ export class SlotInputDto {
   @IsOptional()
   @ValidateIf((_dto, value) => value !== null)
   @IsInt()
+  @Min(-2147483648)
+  @Max(2147483647)
   teacher_user_id?: number | null;
 
   @ApiPropertyOptional({ example: 'Lab 1', nullable: true, type: String, description: 'Defaults to the section room' })
@@ -123,7 +125,7 @@ export class SlotInputDto {
   @Transform(trimToNull)
   @ValidateIf((_dto, value) => value !== null)
   @IsString()
-  @MaxLength(20)
+  @MaxLength(30)
   room?: string | null;
 }
 

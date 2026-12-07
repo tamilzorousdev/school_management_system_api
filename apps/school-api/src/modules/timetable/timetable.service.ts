@@ -98,6 +98,10 @@ export class TimetableService {
       }
     }
     if (!(await this.bells.existsBy({ school_id: schoolId, class_id: IsNull() }))) {
+      const [school] = await this.dataSource.query(`SELECT id FROM schools WHERE id = $1 AND deleted_at IS NULL`, [
+        schoolId,
+      ]);
+      if (!school) throw AppException.notFound('School not found', 'SCHOOL_NOT_FOUND');
       await this.saveBell(
         schoolId,
         DEFAULT_BELL.map(([name, start, end, isBreak]) => ({
@@ -229,7 +233,7 @@ export class TimetableService {
         .findOneBy({ section_id: sectionId, subject_id: dto.subject_id });
       teacherId = assignment?.teacher_user_id ?? null;
     }
-    if (teacherId) {
+    if (teacherId !== null && teacherId !== undefined) {
       const staff = await this.dataSource.getRepository(Staff).findOneBy({ user_id: teacherId, school_id: schoolId });
       if (!staff || staff.status === 'resigned' || staff.staff_type !== 'teaching') {
         throw AppException.badRequest('Choose a teacher from the teaching staff', 'NOT_A_TEACHER');
@@ -238,7 +242,7 @@ export class TimetableService {
     const room = dto.room === undefined ? section.room : dto.room;
     const where = { day: dto.day_of_week, period: dto.period_no, year: section.academic_year_id, section: sectionId };
 
-    if (teacherId) {
+    if (teacherId !== null && teacherId !== undefined) {
       const [clash] = await this.dataSource.query(
         `SELECT c.name AS class_name, sec.name AS section_name, u.name AS teacher FROM timetable_slots t
          JOIN sections sec ON sec.id = t.section_id JOIN classes c ON c.id = sec.class_id JOIN users u ON u.id = t.teacher_user_id
