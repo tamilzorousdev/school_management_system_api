@@ -59,7 +59,7 @@ export class TeacherAppService {
     const holiday: string | null = holidayRow?.name ?? null;
     const working = day !== 0 && !holiday;
     const [bell, mine, covers] = await Promise.all([
-      this.timetable.periods(schoolId),
+      this.timetable.allPeriods(schoolId),
       working ? this.timetable.today(schoolId, user.id, day) : Promise.resolve([]),
       working ? this.substitutes.mine(user) : Promise.resolve([]),
     ]);

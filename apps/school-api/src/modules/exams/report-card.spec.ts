@@ -8,6 +8,7 @@ import {
   OTHER_TERM,
   remarkFor,
 } from './report-card.logic';
+import { STATE_SCALE } from './exam-results';
 
 const subject = (id: number, name: string, marks: number | null, extra: Partial<CardSubjectScore> = {}) => ({
   subject_id: id,
@@ -130,7 +131,7 @@ describe('report card', () => {
     ]);
     expect(weakSubject.subjects.find((row) => row.name === 'Mathematics')!.passed).toBe(false);
     expect(weakSubject.overall.result).toBe('fail');
-    expect(weakSubject.remarks).toMatch(/pass mark/);
+    expect(weakSubject.remarks).toMatch(/Needs Improvement/);
   });
 
   it('is incomplete with no complete exam', () => {
@@ -172,8 +173,41 @@ describe('report card', () => {
 
   it('describes the grading scale with ranges', () => {
     const scale = gradeScale();
-    expect(scale[0]).toEqual({ grade: 'A1', min: 91, max: 100 });
-    expect(scale[1]).toEqual({ grade: 'A2', min: 81, max: 90 });
-    expect(scale[scale.length - 1]).toEqual({ grade: 'E', min: 0, max: 32 });
+    expect(scale[0]).toEqual({ grade: 'A1', min: 91, max: 100, description: 'Outstanding' });
+    expect(scale[1]).toEqual({ grade: 'A2', min: 81, max: 90, description: 'Excellent' });
+    expect(scale[scale.length - 1]).toMatchObject({ grade: 'E', min: 0, max: 32 });
+  });
+
+  it('grades with the school scale, the same one the results screen uses', () => {
+    const card = buildReportCard(
+      [
+        exam(1, {
+          total: 288,
+          max_total: 500,
+          percent: 57.6,
+          subjects: [subject(1, 'English', 80), subject(2, 'Tamil', 58)],
+        }),
+      ],
+      STATE_SCALE,
+    );
+    expect(card.overall.grade).toBe('B');
+    expect(card.subjects.map((row) => row.grade)).toEqual(['A+', 'B']);
+  });
+
+  it('describes a board scale with its own labels and ranges', () => {
+    const scale = gradeScale(STATE_SCALE);
+    expect(scale[0]).toEqual({ grade: 'A+', min: 80, max: 100, description: 'Distinction' });
+    expect(scale[scale.length - 1]).toEqual({
+      grade: 'Fail',
+      min: 0,
+      max: 34,
+      description: 'Needs Improvement / Fail',
+    });
+  });
+
+  it('points a failed card at the subjects marked Needs Improvement', () => {
+    expect(remarkFor({ total: 0, max_total: 0, grade: null, percent: 57.6, result: 'fail' })).toMatch(
+      /Needs Improvement/,
+    );
   });
 });

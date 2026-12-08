@@ -331,6 +331,13 @@ export class GradeStepDto {
 
   @ApiProperty({ example: 100 })
   max: number;
+
+  @ApiProperty({
+    example: 'Outstanding',
+    nullable: true,
+    description: 'Shown as the subject remark on the report card',
+  })
+  description: string | null;
 }
 
 export class RemarkAuthorDto {

@@ -39,47 +39,14 @@ function reportTitle(card: ReportCardDto): string {
   return `${card.scope.title} ${card.student.full_name} ${card.scope.academic_year.name}`;
 }
 
-function getSubjectRemark(grade: string | null, percent: number | null, passed: boolean | null): string {
+function getSubjectRemark(card: ReportCardDto, grade: string | null, passed: boolean | null): string {
   if (passed === false) return 'Needs Improvement';
-  const g = (grade ?? '').toUpperCase();
-  if (g === 'O' || g === 'A1' || (percent !== null && percent >= 90)) return 'Outstanding';
-  if (g === 'A+' || g === 'A2' || (percent !== null && percent >= 80)) return 'Outstanding';
-  if (g === 'A' || g === 'B1' || (percent !== null && percent >= 70)) return 'Very Good';
-  if (g === 'B+' || g === 'B2' || (percent !== null && percent >= 60)) return 'Good';
-  if (g === 'B' || g === 'C1' || (percent !== null && percent >= 50)) return 'Above Average';
-  if (g === 'C' || g === 'C2' || (percent !== null && percent >= 40)) return 'Satisfactory';
-  if (g === 'D' || g === 'E' || g === 'FAIL') return 'Needs Improvement';
-  return 'Outstanding';
+  if (!grade) return '—';
+  return card.grade_scale.find((step) => step.grade === grade)?.description ?? '—';
 }
 
 function getGradingScale(card: ReportCardDto): { range: string; grade: string }[] {
-  const sampleMax = card.subjects[0]?.cells[0]?.max_marks ?? card.subjects[0]?.max_total ?? 100;
-  if (sampleMax === 50) {
-    return [
-      { range: '46 - 50', grade: 'O' },
-      { range: '41 - 45', grade: 'A+' },
-      { range: '36 - 40', grade: 'A' },
-      { range: '31 - 35', grade: 'B+' },
-      { range: '26 - 30', grade: 'B' },
-      { range: '18 - 25', grade: 'C' },
-      { range: '0 - 17', grade: 'Fail' },
-    ];
-  }
-  if (card.grade_scale && card.grade_scale.length > 0) {
-    return card.grade_scale.map((step) => ({
-      range: `${step.min} - ${step.max}`,
-      grade: step.grade === 'E' ? 'Fail' : step.grade,
-    }));
-  }
-  return [
-    { range: '91 - 100', grade: 'O' },
-    { range: '81 - 90', grade: 'A+' },
-    { range: '71 - 80', grade: 'A' },
-    { range: '61 - 70', grade: 'B+' },
-    { range: '51 - 60', grade: 'B' },
-    { range: '36 - 50', grade: 'C' },
-    { range: '0 - 35', grade: 'Fail' },
-  ];
+  return card.grade_scale.map((step) => ({ range: `${step.min} - ${step.max}`, grade: step.grade }));
 }
 
 export function drawReportCard(doc: Pdf, data: ReportCardPdfData): void {
@@ -467,7 +434,7 @@ function marksTable(doc: Pdf, card: ReportCardDto, layout: Layout): number {
           ? formatMarks(subj.cells[0]!.marks)
           : formatMarks(subj.total);
     const grade = subj.grade ?? '—';
-    const remark = getSubjectRemark(grade, subj.percent, subj.passed);
+    const remark = getSubjectRemark(card, subj.grade, subj.passed);
 
     let rowX = left;
     const drawRowCell = (w: number, val: string, align: 'center' | 'left' = 'center') => {
@@ -593,7 +560,8 @@ function summaryRow(doc: Pdf, card: ReportCardDto, layout: Layout, tableBottom: 
 
   // Rank
   doc.font('Helvetica-Bold').fontSize(8).fillColor('#111827').text('Rank:', 50, sumY);
-  const rankVal = String(card.columns[0]?.class_rank ?? card.columns[0]?.section_rank ?? 1);
+  const rank = card.columns[0]?.class_rank ?? card.columns[0]?.section_rank ?? null;
+  const rankVal = rank === null ? '—' : String(rank);
   doc
     .font('Helvetica')
     .fontSize(8)
@@ -774,7 +742,7 @@ function signatures(doc: Pdf, data: ReportCardPdfData, layout: Layout, contentBo
   const boxWidth = 92;
   const boxHeight = 24;
 
-  const principalName = card.school.principal_name || 'Meenakshi Sundaram';
+  const principalName = card.school.principal_name || '';
   const cols = [
     {
       type: 'sig' as const,

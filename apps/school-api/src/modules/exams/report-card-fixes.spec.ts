@@ -123,7 +123,7 @@ describe('exams and report card fixes', () => {
           auto_remark: 'Good',
           remark_by: null,
           remark_updated_at: null,
-          grade_scale: [{ grade: 'A1', min: 91, max: 100 }],
+          grade_scale: [{ grade: 'A1', min: 91, max: 100, description: 'Outstanding' }],
           options: { academic_years: [], terms: [], exams: [] },
           pdf_path: '/pdf',
           generated_at: new Date('2026-12-01T00:00:00Z'),
