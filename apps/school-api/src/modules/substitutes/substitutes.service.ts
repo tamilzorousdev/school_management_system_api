@@ -196,7 +196,7 @@ export class SubstitutesService {
     const absent = await this.absentTeachers(schoolId, date);
     if (!absent.size) return empty;
     const [periods, slots] = await Promise.all([
-      this.timetable.periods(schoolId),
+      this.timetable.allPeriods(schoolId),
       this.dataSource.query(
         `${SLOT_SELECT} WHERE t.school_id = $1 AND t.day_of_week = $2 AND t.teacher_user_id = ANY($3) ORDER BY t.period_no`,
         [schoolId, day, [...absent.keys()]],
@@ -229,7 +229,7 @@ export class SubstitutesService {
 
   async free(schoolId: number, date: string, slotId: number): Promise<FreeTeachersDto> {
     const slot = await this.slot(schoolId, slotId);
-    const periods = await this.timetable.periods(schoolId);
+    const periods = await this.timetable.allPeriods(schoolId);
     const absent = await this.absentTeachers(schoolId, date);
     const week = weekRange(date);
     const rows: CandidateRow[] = await this.dataSource.query(
@@ -339,7 +339,7 @@ export class SubstitutesService {
   async combineOptions(schoolId: number, date: string, slotId: number): Promise<CombineOptionsDto> {
     const slot = await this.slot(schoolId, slotId);
     const [periods, absent, candidates] = await Promise.all([
-      this.timetable.periods(schoolId),
+      this.timetable.allPeriods(schoolId),
       this.absentTeachers(schoolId, date),
       this.dataSource.query(
         `${SLOT_SELECT} WHERE t.school_id = $1 AND t.day_of_week = $2 AND t.period_no = $3 AND t.section_id <> $4
@@ -522,7 +522,7 @@ export class SubstitutesService {
   ): Promise<Substitution> {
     const row = await repo.findOne({ where: { id, school_id: schoolId }, lock: { mode: 'pessimistic_write' } });
     if (!row) throw AppException.notFound('Substitution not found', 'SUBSTITUTION_NOT_FOUND');
-    const periods = await this.timetable.periods(schoolId);
+    const periods = await this.timetable.allPeriods(schoolId);
     const startTime = periods.find((item) => item.period_no === Number(row.period_no))?.start_time ?? '';
     const refusal = responseRefusal(row, userId, answer, startTime, {
       date: todayIn(this.app.timeZone),
@@ -545,7 +545,7 @@ export class SubstitutesService {
     params: unknown[],
     manager?: EntityManager,
   ): Promise<MySubstitutionDto[]> {
-    const periods = await this.timetable.periods(schoolId);
+    const periods = await this.timetable.allPeriods(schoolId);
     const rows: (SlotRow & {
       substitution_id: number;
       date: string;
@@ -774,7 +774,7 @@ export class SubstitutesService {
     count: number,
     absentName: string,
   ) {
-    const periods = await this.timetable.periods(schoolId);
+    const periods = await this.timetable.allPeriods(schoolId);
     const period = periods.find((item) => item.period_no === Number(slot.period_no));
     const [school] = await this.dataSource.query(`SELECT name FROM schools WHERE id = $1`, [schoolId]);
     await this.notifications
@@ -800,7 +800,7 @@ export class SubstitutesService {
   }
 
   private async notify(schoolId: number, slot: SlotRow, date: string, userId: number, absentName: string) {
-    const periods = await this.timetable.periods(schoolId);
+    const periods = await this.timetable.allPeriods(schoolId);
     const period = periods.find((item) => item.period_no === Number(slot.period_no));
     const [school] = await this.dataSource.query(`SELECT name FROM schools WHERE id = $1`, [schoolId]);
     await this.notifications

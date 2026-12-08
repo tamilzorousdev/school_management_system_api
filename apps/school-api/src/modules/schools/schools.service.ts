@@ -6,6 +6,7 @@ import { IdCardLayout, normalizeIdCardLayout, parseIdCardLayout } from '../../sh
 import { ROLES } from '../access/access.catalog';
 import { FilesService } from '../files/files.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { TimetableService } from '../timetable/timetable.service';
 import { UsersService } from '../users/users.service';
 import { CreateSchoolDto, SchoolDto, SchoolQueryDto, UpdateCurrentSchoolDto, UpdateSchoolDto } from './dto/school.dto';
 import { School } from './entities/school.entity';
@@ -17,6 +18,7 @@ export class SchoolsService {
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
     private readonly files: FilesService,
+    private readonly timetable: TimetableService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -28,13 +30,15 @@ export class SchoolsService {
       sortable: { created_at: 'school.created_at', name: 'school.name', code: 'school.code' },
       defaultSort: 'name',
     });
-    const counts = await this.counts(page.items.map((school) => school.id));
-    return { ...page, items: page.items.map((school) => this.present(school, counts)) };
+    const ids = page.items.map((school) => school.id);
+    const [counts, periods] = await Promise.all([this.counts(ids), this.timetable.periodsPerDay(ids)]);
+    return { ...page, items: page.items.map((school) => this.present(school, counts, periods)) };
   }
 
   async get(id: number): Promise<SchoolDto> {
     const school = await this.find(id);
-    return this.present(school, await this.counts([id]));
+    const [counts, periods] = await Promise.all([this.counts([id]), this.timetable.periodsPerDay([id])]);
+    return this.present(school, counts, periods);
   }
 
   async create(dto: CreateSchoolDto, actor: AuthUser): Promise<SchoolDto> {
@@ -49,10 +53,11 @@ export class SchoolsService {
       throw AppException.conflict('A user with this mobile number already exists', 'MOBILE_TAKEN');
     }
 
-    const { admin_name: adminName, admin_mobile: adminMobile, ...profile } = dto;
+    const { admin_name: adminName, admin_mobile: adminMobile, periods_per_day: periodsPerDay, ...profile } = dto;
     await this.assertLogo(0, profile.logo_file_id);
     await this.assertSignature(0, profile.signature_file_id);
     const school = await this.schools.save(this.schools.create({ ...profile, timezone: 'Asia/Kolkata' }));
+    if (periodsPerDay !== undefined) await this.timetable.setPeriodsPerDay(school.id, periodsPerDay);
     if (adminName && adminMobile) {
       const admin = await this.users.create(
         { name: adminName, mobile: adminMobile, role_codes: [ROLES.ADMIN], school_id: school.id },
@@ -81,7 +86,7 @@ export class SchoolsService {
     await this.assertSeal(id, dto.seal_file_id);
     this.assertOfficeHours(school, dto);
     await this.assertIdCardDesign(id, school, dto);
-    await this.schools.update(id, this.withIdCardLayout(dto));
+    await this.saveProfile(id, dto);
     return this.get(id);
   }
 
@@ -92,8 +97,15 @@ export class SchoolsService {
     await this.assertSeal(id, dto.seal_file_id);
     this.assertOfficeHours(school, dto);
     await this.assertIdCardDesign(id, school, dto);
-    await this.schools.update(id, this.withIdCardLayout(dto));
+    await this.saveProfile(id, dto);
     return this.get(id);
+  }
+
+  private async saveProfile(id: number, dto: UpdateCurrentSchoolDto): Promise<void> {
+    const { periods_per_day: periodsPerDay, ...profile } = dto;
+    if (periodsPerDay !== undefined) await this.timetable.setPeriodsPerDay(id, periodsPerDay);
+    const columns = this.withIdCardLayout(profile);
+    if (Object.keys(columns).length) await this.schools.update(id, columns);
   }
 
   private withIdCardLayout<T extends { id_card_layout?: Record<string, unknown> | null }>(
@@ -187,7 +199,11 @@ export class SchoolsService {
     return result;
   }
 
-  private present(school: School, counts: Map<number, { students: number; users: number }>): SchoolDto {
+  private present(
+    school: School,
+    counts: Map<number, { students: number; users: number }>,
+    periods: Map<number, number>,
+  ): SchoolDto {
     const count = counts.get(school.id) ?? { students: 0, users: 0 };
     return {
       id: school.id,
@@ -208,6 +224,7 @@ export class SchoolsService {
       diary_review_mode: school.diary_review_mode,
       attendance_grace_minutes: school.attendance_grace_minutes,
       class_periods_per_week: school.class_periods_per_week,
+      periods_per_day: periods.get(school.id) ?? 8,
       attendance_mode: school.attendance_mode,
       chat_office_start: school.chat_office_start,
       chat_office_end: school.chat_office_end,

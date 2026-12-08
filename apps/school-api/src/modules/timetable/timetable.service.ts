@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, Repository } from 'typeorm';
+import { DataSource, IsNull, MoreThan, Not, Repository } from 'typeorm';
 import { AppException } from '@app/common';
 import { AcademicYear } from '../setup/entities/academic-year.entity';
 import { Section } from '../setup/entities/section.entity';
@@ -17,6 +17,7 @@ import {
   TeacherTimetableDto,
   WorkloadDto,
 } from './dto/timetable.dto';
+import { BellRow, resizeBell, teachingCount } from './bell-size';
 import { BellPeriod } from './entities/bell-period.entity';
 import { TimetableSlot } from './entities/timetable-slot.entity';
 import { yearWhere } from '../../shared/year-context';
@@ -67,6 +68,30 @@ const SLOT_SELECT = `SELECT t.id, t.day_of_week, t.period_no, t.section_id, c.na
   JOIN sections sec ON sec.id = t.section_id JOIN classes c ON c.id = sec.class_id
   JOIN subjects s ON s.id = t.subject_id LEFT JOIN users u ON u.id = t.teacher_user_id`;
 
+function defaultBellRows(): BellRow[] {
+  return DEFAULT_BELL.map(([name, start_time, end_time, is_break]) => ({
+    name,
+    start_time,
+    end_time,
+    is_break,
+    is_special: false,
+  }));
+}
+
+function presentBell(row: BellPeriod): BellPeriodDto {
+  return {
+    id: row.id,
+    class_id: row.class_id,
+    period_no: row.period_no,
+    name: row.name,
+    start_time: row.start_time,
+    end_time: row.end_time,
+    is_break: row.is_break,
+    is_special: row.is_special,
+    section_ids: row.is_special ? (row.section_ids ?? null) : null,
+  };
+}
+
 @Injectable()
 export class TimetableService {
   constructor(
@@ -81,21 +106,7 @@ export class TimetableService {
         where: { school_id: schoolId, class_id: classId },
         order: { sort_order: 'ASC' },
       });
-      if (classRows.length > 0) {
-        return classRows.map(
-          ({ id, class_id, period_no, name, start_time, end_time, is_break, is_special, section_ids }) => ({
-            id,
-            class_id,
-            period_no,
-            name,
-            start_time,
-            end_time,
-            is_break,
-            is_special,
-            section_ids: is_special ? (section_ids ?? null) : null,
-          }),
-        );
-      }
+      if (classRows.length > 0) return classRows.map(presentBell);
     }
     if (!(await this.bells.existsBy({ school_id: schoolId, class_id: IsNull() }))) {
       const [school] = await this.dataSource.query(`SELECT id FROM schools WHERE id = $1 AND deleted_at IS NULL`, [
@@ -117,17 +128,23 @@ export class TimetableService {
       where: { school_id: schoolId, class_id: IsNull() },
       order: { sort_order: 'ASC' },
     });
-    return rows.map(({ id, class_id, period_no, name, start_time, end_time, is_break, is_special, section_ids }) => ({
-      id,
-      class_id,
-      period_no,
-      name,
-      start_time,
-      end_time,
-      is_break,
-      is_special,
-      section_ids: is_special ? (section_ids ?? null) : null,
-    }));
+    return rows.map(presentBell);
+  }
+
+  async allPeriods(schoolId: number): Promise<BellPeriodDto[]> {
+    const school = await this.periods(schoolId);
+    const top = Math.max(0, ...school.map((period) => period.period_no ?? 0));
+    const later = await this.bells.find({
+      where: { school_id: schoolId, class_id: Not(IsNull()), period_no: MoreThan(top) },
+      order: { period_no: 'ASC', start_time: 'ASC' },
+    });
+    const seen = new Set<number>();
+    const extra = later.filter((row) => {
+      if (seen.has(row.period_no!)) return false;
+      seen.add(row.period_no!);
+      return true;
+    });
+    return [...school, ...extra.map(presentBell)];
   }
 
   async setPeriods(schoolId: number, dto: BellScheduleDto): Promise<BellPeriodDto[]> {
@@ -157,18 +174,66 @@ export class TimetableService {
         [schoolId, classId, teaching],
       );
     } else {
-      await this.dataSource.query(`DELETE FROM timetable_slots WHERE school_id = $1 AND period_no > $2`, [
-        schoolId,
-        teaching,
-      ]);
+      await this.dataSource.query(
+        `DELETE FROM timetable_slots t
+         USING sections sec
+         WHERE t.section_id = sec.id AND t.school_id = $1 AND t.period_no > $2
+           AND NOT EXISTS (SELECT 1 FROM bell_periods b WHERE b.school_id = $1 AND b.class_id = sec.class_id)`,
+        [schoolId, teaching],
+      );
     }
     await this.saveBell(schoolId, dto.items, classId);
     return this.periods(schoolId, classId ?? undefined);
   }
 
+  async periodsPerDay(schoolIds: number[]): Promise<Map<number, number>> {
+    const result = new Map(schoolIds.map((id) => [id, teachingCount(defaultBellRows())]));
+    if (!schoolIds.length) return result;
+    const rows: { school_id: number; count: string }[] = await this.dataSource.query(
+      `SELECT school_id, COUNT(*) AS count FROM bell_periods
+       WHERE school_id = ANY($1) AND class_id IS NULL AND period_no IS NOT NULL
+       GROUP BY school_id`,
+      [schoolIds],
+    );
+    rows.forEach((row) => result.set(Number(row.school_id), Number(row.count)));
+    return result;
+  }
+
+  async setPeriodsPerDay(schoolId: number, count: number): Promise<void> {
+    const current = await this.periods(schoolId);
+    const rows = current.map((row) => ({ ...row, section_ids: row.section_ids ?? null }));
+    if (teachingCount(rows) === count) return;
+    const [used] = (await this.dataSource.query(
+      `SELECT MIN(t.period_no) AS period_no FROM timetable_slots t
+       JOIN sections sec ON sec.id = t.section_id
+       WHERE t.school_id = $1 AND t.period_no > $2
+         AND NOT EXISTS (SELECT 1 FROM bell_periods b WHERE b.school_id = $1 AND b.class_id = sec.class_id)`,
+      [schoolId, count],
+    )) as { period_no: number | null }[];
+    if (used?.period_no) {
+      throw AppException.conflict(
+        `Period ${used.period_no} has lessons in the timetable. Clear the lessons after period ${count} first.`,
+        'PERIOD_IN_USE',
+      );
+    }
+    const items = resizeBell(rows, count).map(({ section_ids, ...row }) => ({
+      ...row,
+      ...(row.is_special && section_ids?.length ? { section_ids } : {}),
+    }));
+    await this.setPeriods(schoolId, { class_id: null, items });
+  }
+
   async resetClassPeriods(schoolId: number, classId: number): Promise<BellPeriodDto[]> {
     await this.bells.delete({ school_id: schoolId, class_id: classId });
-    return this.periods(schoolId, classId);
+    const periods = await this.periods(schoolId, classId);
+    const teaching = periods.filter((period) => period.period_no !== null).length;
+    await this.dataSource.query(
+      `DELETE FROM timetable_slots t
+       USING sections sec
+       WHERE t.section_id = sec.id AND t.school_id = $1 AND sec.class_id = $2 AND t.period_no > $3`,
+      [schoolId, classId, teaching],
+    );
+    return periods;
   }
 
   async sectionGrid(schoolId: number, sectionId: number): Promise<SectionTimetableDto> {
@@ -216,7 +281,7 @@ export class TimetableService {
 
   async setSlot(schoolId: number, sectionId: number, dto: SlotInputDto): Promise<SectionTimetableDto> {
     const section = await this.section(schoolId, sectionId);
-    const periods = await this.periods(schoolId);
+    const periods = await this.periods(schoolId, section.class_id);
     const teachingCount = periods.filter((period) => period.period_no !== null).length;
     if (dto.period_no > teachingCount) {
       throw AppException.validation([
@@ -310,7 +375,7 @@ export class TimetableService {
     if (!user) throw AppException.notFound('Teacher not found', 'TEACHER_NOT_FOUND');
     const year = await this.dataSource.getRepository(AcademicYear).findOneBy(yearWhere(schoolId));
     const [periods, slots] = await Promise.all([
-      this.periods(schoolId),
+      this.allPeriods(schoolId),
       this.dataSource.query(
         `${SLOT_SELECT} WHERE t.teacher_user_id = $1 AND t.academic_year_id = $2 ORDER BY t.day_of_week, t.period_no`,
         [userId, year?.id ?? 0],
@@ -326,7 +391,7 @@ export class TimetableService {
 
   async workload(schoolId: number): Promise<WorkloadDto> {
     const year = await this.dataSource.getRepository(AcademicYear).findOneBy(yearWhere(schoolId));
-    const periods = await this.periods(schoolId);
+    const periods = await this.allPeriods(schoolId);
     const inWeek = periods.filter((period) => period.period_no !== null).length * SCHOOL_DAYS.length;
     const rows: {
       user_id: number;

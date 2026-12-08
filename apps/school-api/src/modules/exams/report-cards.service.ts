@@ -176,8 +176,8 @@ export class ReportCardsService {
     options: ReportCardOptionsDto | null,
     pdf: { base: string; query: ReportCardQueryDto } | null,
   ): Promise<ReportCardDto> {
-    const school = await this.school(schoolId);
-    const body = buildReportCard(results);
+    const [school, scale] = await Promise.all([this.school(schoolId), this.exams.gradingScaleFor(schoolId)]);
+    const body = buildReportCard(results, scale);
     const sig = await this.findSignature(
       schoolId,
       enrollment.student_id,
@@ -221,7 +221,7 @@ export class ReportCardsService {
       remark_by: remarkBy,
       remark_updated_at: teacherRemark ? (sig?.remark_updated_at ?? null) : null,
       attendance: await this.attendance(enrollment.student_id, scope.from, scope.to),
-      grade_scale: gradeScale(),
+      grade_scale: gradeScale(scale),
       options: options ?? { academic_years: [], terms: [], exams: [] },
       pdf_path: pdf ? `${pdf.base}${this.queryString(pdf.query, enrollment.academic_year_id)}` : '',
       generated_at: new Date(),
@@ -728,6 +728,7 @@ export class ReportCardsService {
         .filter((id): id is number => id !== null),
     );
     const inputsByStudent = await this.sectionExamInputs(schoolId, first, roster, resolvedScope);
+    const scale = await this.exams.gradingScaleFor(schoolId);
 
     const students: SectionStudentSignatureItemDto[] = roster.map((r) => {
       const sig = sigMap.get(r.student_id);
@@ -735,7 +736,7 @@ export class ReportCardsService {
       const parentSigned = !!sig?.parent_signed_at;
       const remark = sig?.remark ?? null;
       const studentInputs = inputsByStudent.get(r.student_id) ?? [];
-      const autoRemark = studentInputs.length ? buildReportCard(studentInputs).remarks || null : null;
+      const autoRemark = studentInputs.length ? buildReportCard(studentInputs, scale).remarks || null : null;
       return {
         student_id: r.student_id,
         admission_no: r.admission_no,

@@ -156,9 +156,9 @@ export class ParentTeachersService {
     const today = todayIn(this.app.timeZone);
     const on = date ?? today;
     const day = weekday(on);
-    const [[section], [holidayRow], bell] = await Promise.all([
+    const [[section], [holidayRow]] = await Promise.all([
       this.dataSource.query(
-        `SELECT sec.id, c.name AS class_name, sec.name AS section_name
+        `SELECT sec.id, sec.class_id, c.name AS class_name, sec.name AS section_name
          FROM student_enrollments e
          JOIN academic_years y ON y.id = e.academic_year_id AND y.is_current AND y.deleted_at IS NULL
          JOIN sections sec ON sec.id = e.section_id
@@ -166,7 +166,7 @@ export class ParentTeachersService {
          WHERE e.student_id = $1 AND y.school_id = $2
          LIMIT 1`,
         [studentId, schoolId],
-      ) as Promise<{ id: number; class_name: string; section_name: string }[]>,
+      ) as Promise<{ id: number; class_id: number; class_name: string; section_name: string }[]>,
       this.dataSource.query(
         `SELECT name FROM holidays WHERE school_id = $1 AND deleted_at IS NULL AND type <> 'event'
          AND date <= $2 AND COALESCE(end_date, date) >= $2
@@ -178,7 +178,6 @@ export class ParentTeachersService {
          LIMIT 1`,
         [schoolId, on, studentId],
       ) as Promise<{ name: string }[]>,
-      this.bells.periods(schoolId),
     ]);
     const holiday = holidayRow?.name ?? null;
     const working = day !== 0 && !holiday;
@@ -222,6 +221,7 @@ export class ParentTeachersService {
       id ? { id: Number(id), name: name ?? '', photo_url: photo ? (photos.get(photo)?.url ?? null) : null } : null;
     const slotByPeriod = new Map(slots.map((row) => [Number(row.period_no), row]));
     const coverByPeriod = new Map(covers.map((row) => [Number(row.period_no), row]));
+    const bell = await this.bells.periods(schoolId, Number(section.class_id));
     const states = periodStates(bell, on === today, this.nowTime());
     const periods: ChildPeriodDto[] = bell
       .filter((period) => !period.is_special)

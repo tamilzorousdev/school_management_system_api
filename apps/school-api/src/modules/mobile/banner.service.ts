@@ -52,7 +52,7 @@ export class BannerService {
       [marksPending],
       unread,
     ] = await Promise.all([
-      this.timetable.periods(schoolId),
+      this.timetable.allPeriods(schoolId),
       query<{ reporting: string }>(`SELECT staff_reporting_time AS reporting FROM schools WHERE id = $1`, [schoolId]),
       query<{ name: string }>(
         `SELECT name FROM holidays WHERE school_id = $1 AND deleted_at IS NULL AND type <> 'event'

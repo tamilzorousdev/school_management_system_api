@@ -18,6 +18,7 @@ import {
 } from 'class-validator';
 import { ListQueryDto, toBoolean } from '@app/common';
 import { MOBILE_PATTERN, normalizeMobile } from '../../../shared/mobile';
+import { MAX_PERIODS_PER_DAY } from '../../timetable/bell-size';
 import { ID_CARD_DESIGNS } from '../../../shared/id-card-design';
 import type { IdCardLayout } from '../../../shared/id-card-layout';
 import { ATTENDANCE_MODES, AttendanceMode } from '../../attendance/attendance-sessions';
@@ -152,6 +153,19 @@ export class SchoolProfileDto {
   @Min(5)
   @Max(80)
   class_periods_per_week?: number;
+
+  @ApiPropertyOptional({
+    example: 8,
+    minimum: 1,
+    maximum: MAX_PERIODS_PER_DAY,
+    description:
+      'Teaching periods a day in the school bell schedule. Raising it adds periods after the last one with the same length (breaks and special slots after it move later); lowering it removes the last periods, and is refused with 409 PERIOD_IN_USE while lessons use them. Classes with their own timing keep theirs.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PERIODS_PER_DAY)
+  periods_per_day?: number;
 
   @ApiPropertyOptional({
     enum: ATTENDANCE_MODES,
@@ -368,6 +382,9 @@ export class SchoolDto {
 
   @ApiProperty({ example: 30, description: 'Most periods a week one class can have' })
   class_periods_per_week: number;
+
+  @ApiProperty({ example: 8, description: 'Teaching periods a day in the school bell schedule' })
+  periods_per_day: number;
 
   @ApiProperty({ enum: ATTENDANCE_MODES, example: 'session', description: 'session (morning and afternoon) or period' })
   attendance_mode: AttendanceMode;

@@ -1,4 +1,4 @@
-import { GRADE_SCALE, gradeFor, percentOf, ResultStatus } from './exam-results';
+import { GRADE_SCALE, gradeFor, percentOf, ResultStatus, ScaleStep } from './exam-results';
 
 export interface CardSubjectScore {
   subject_id: number;
@@ -142,7 +142,7 @@ export function commonMax(exam: CardExamInput): number | null {
   return values.size === 1 ? [...values][0]! : null;
 }
 
-export function subjectRows(exams: CardExamInput[]): CardSubjectRow[] {
+export function subjectRows(exams: CardExamInput[], scale: ScaleStep[] = GRADE_SCALE): CardSubjectRow[] {
   const known = new Map<number, { name: string; code: string; type?: string }>();
   for (const exam of exams) {
     for (const subject of exam.subjects) {
@@ -179,13 +179,17 @@ export function subjectRows(exams: CardExamInput[]): CardSubjectRow[] {
         total,
         max_total: maxTotal,
         percent,
-        grade: percent === null ? null : gradeFor(percent),
+        grade: percent === null ? null : gradeFor(percent, scale),
         passed: maxTotal > 0 ? total >= passTotal : null,
       };
     });
 }
 
-export function overallOf(exams: CardExamInput[], subjects: CardSubjectRow[]): CardOverall {
+export function overallOf(
+  exams: CardExamInput[],
+  subjects: CardSubjectRow[],
+  scale: ScaleStep[] = GRADE_SCALE,
+): CardOverall {
   const complete = exams.filter((exam) => exam.result !== 'incomplete');
   if (!complete.length) {
     return { total: 0, max_total: 0, percent: null, grade: null, result: 'incomplete' };
@@ -202,7 +206,7 @@ export function overallOf(exams: CardExamInput[], subjects: CardSubjectRow[]): C
     total,
     max_total: maxTotal,
     percent,
-    grade: gradeFor(percent),
+    grade: gradeFor(percent, scale),
     result,
     ...(percentile !== undefined ? { percentile } : {}),
   };
@@ -210,7 +214,7 @@ export function overallOf(exams: CardExamInput[], subjects: CardSubjectRow[]): C
 
 export function remarkFor(overall: CardOverall): string {
   if (overall.percent === null) return 'Results will appear here once marks are published.';
-  if (overall.result === 'fail') return 'Needs to work harder in the subjects marked below the pass mark.';
+  if (overall.result === 'fail') return 'Needs to work harder in the subjects marked Needs Improvement.';
   if (overall.percent >= 91) return 'Outstanding performance. Keep it up!';
   if (overall.percent >= 81) return 'Excellent work, consistent across subjects.';
   if (overall.percent >= 71) return 'Very good progress. Aim higher next term.';
@@ -219,10 +223,10 @@ export function remarkFor(overall: CardOverall): string {
   return 'Needs steady support and practice to improve.';
 }
 
-export function buildReportCard(exams: CardExamInput[]): ReportCardBody {
+export function buildReportCard(exams: CardExamInput[], scale: ScaleStep[] = GRADE_SCALE): ReportCardBody {
   const ordered = orderExams(exams);
-  const subjects = subjectRows(ordered);
-  const overall = overallOf(ordered, subjects);
+  const subjects = subjectRows(ordered, scale);
+  const overall = overallOf(ordered, subjects, scale);
   return {
     terms: termGroups(ordered),
     columns: ordered.map((exam) => ({
@@ -260,11 +264,15 @@ export function attendanceSummary(counts: AttendanceCount[]): AttendanceSummary 
   };
 }
 
-export function gradeScale(): { grade: string; min: number; max: number }[] {
-  return GRADE_SCALE.map((step, index) => ({
+export function gradeScale(
+  scale: ScaleStep[] = GRADE_SCALE,
+): { grade: string; min: number; max: number; description: string | null }[] {
+  const steps = [...scale].sort((a, b) => b.min - a.min);
+  return steps.map((step, index) => ({
     grade: step.grade,
     min: step.min,
-    max: index === 0 ? 100 : GRADE_SCALE[index - 1]!.min - 1,
+    max: step.max ?? (index === 0 ? 100 : steps[index - 1]!.min - 1),
+    description: step.description?.trim() || null,
   }));
 }
 

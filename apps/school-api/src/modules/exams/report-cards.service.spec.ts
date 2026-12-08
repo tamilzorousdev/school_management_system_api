@@ -1,5 +1,6 @@
 import { AppException } from '@app/common';
 import { ReportCardSignature } from './entities/report-card-signature.entity';
+import { CBSE_SCALE } from './exam-results';
 import { ReportCardsService } from './report-cards.service';
 import { reportCardsPdf } from './report-card.pdf';
 import { Staff } from '../staff/entities/staff.entity';
@@ -36,7 +37,7 @@ describe('ReportCardsService remarks & scope', () => {
     year_id: number;
   }[];
   let usersMap: Map<number, string>;
-  let examsServiceMock: { resultFor: jest.Mock; resultsByStudent: jest.Mock };
+  let examsServiceMock: { resultFor: jest.Mock; resultsByStudent: jest.Mock; gradingScaleFor: jest.Mock };
   let service: ReportCardsService;
 
   const makeEnrollmentRow = (yearId = 1) => ({
@@ -158,6 +159,7 @@ describe('ReportCardsService remarks & scope', () => {
     examsServiceMock = {
       resultFor: jest.fn(async () => sampleResult),
       resultsByStudent: jest.fn(async () => new Map([[studentId, sampleResult]])),
+      gradingScaleFor: jest.fn(async () => CBSE_SCALE),
     };
 
     const dataSourceMock = {

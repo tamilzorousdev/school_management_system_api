@@ -238,7 +238,7 @@ export class TeacherInsightsService {
 
   private async slotsOf(schoolId: number, userId: number): Promise<SlotRow[]> {
     const [periods, rows] = await Promise.all([
-      this.timetable.periods(schoolId),
+      this.timetable.allPeriods(schoolId),
       this.dataSource.query(
         `SELECT t.day_of_week, t.period_no, c.name || ' - ' || sec.name AS section, s.name AS subject
          FROM timetable_slots t JOIN academic_years y ON y.id = t.academic_year_id AND y.is_current
