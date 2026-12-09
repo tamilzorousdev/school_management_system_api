@@ -25,7 +25,7 @@ import { Staff } from '../staff/entities/staff.entity';
 import { Guardian } from '../students/entities/guardian.entity';
 import { ExamsService } from './exams.service';
 import { reportCardsPdf, ReportCardPdfData } from './report-card.pdf';
-import { attendanceSummary, buildReportCard, CardExamInput, gradeScale } from './report-card.logic';
+import { attendanceSummary, buildReportCard, CardExamInput, gradeScale, hasEnteredMark } from './report-card.logic';
 import { signedCaption } from '../signatures/signatures.logic';
 
 interface Enrollment {
@@ -156,7 +156,7 @@ export class ReportCardsService {
     const pages: ReportCardPdfData[] = [];
     for (const enrollment of roster) {
       const results = inputs.get(enrollment.student_id) ?? [];
-      if (!results.length) continue;
+      if (!results.some(hasEnteredMark)) continue;
       const card = await this.present(schoolId, enrollment, scope, results, null, null);
       pages.push(await this.pdfData(schoolId, card));
     }

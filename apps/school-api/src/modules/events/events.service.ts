@@ -356,10 +356,15 @@ export class EventsService {
 
   async rsvp(user: AuthUser, id: number, dto: RsvpInputDto): Promise<MyEventDto> {
     const event = await this.events.findOneBy({ id });
-    if (!event) throw AppException.notFound('Event not found', 'EVENT_NOT_FOUND');
+    if (!event || !['published', 'cancelled'].includes(event.status)) {
+      throw AppException.notFound('Event not found', 'EVENT_NOT_FOUND');
+    }
     const children = await this.childrenOf(user.id, dto.student_id);
     if (!children.length) {
       throw AppException.notFound('This child is not linked to your mobile number', 'CHILD_NOT_FOUND');
+    }
+    if (children[0].school_id !== Number(event.school_id)) {
+      throw AppException.notFound('Event not found', 'EVENT_NOT_FOUND');
     }
     const invited = await this.invitedIds(event, [dto.student_id]);
     if (!invited.includes(dto.student_id)) {
@@ -679,16 +684,21 @@ export class EventsService {
     });
   }
 
-  private async childrenOf(userId: number, studentId?: number): Promise<{ student_id: number; name: string }[]> {
-    const rows: { student_id: number; first_name: string; last_name: string | null }[] = await this.dataSource.query(
-      `SELECT DISTINCT s.id AS student_id, s.first_name, s.last_name FROM student_guardians sg
+  private async childrenOf(
+    userId: number,
+    studentId?: number,
+  ): Promise<{ student_id: number; school_id: number; name: string }[]> {
+    const rows: { student_id: number; school_id: number; first_name: string; last_name: string | null }[] =
+      await this.dataSource.query(
+        `SELECT DISTINCT s.id AS student_id, s.school_id, s.first_name, s.last_name FROM student_guardians sg
        JOIN guardians g ON g.id = sg.guardian_id AND g.deleted_at IS NULL
        JOIN students s ON s.id = sg.student_id AND s.deleted_at IS NULL AND s.status = 'active'
        WHERE g.user_id = $1 ${studentId ? 'AND s.id = $2' : ''}`,
-      studentId ? [userId, studentId] : [userId],
-    );
+        studentId ? [userId, studentId] : [userId],
+      );
     return rows.map((row) => ({
       student_id: Number(row.student_id),
+      school_id: Number(row.school_id),
       name: [row.first_name, row.last_name].filter(Boolean).join(' '),
     }));
   }

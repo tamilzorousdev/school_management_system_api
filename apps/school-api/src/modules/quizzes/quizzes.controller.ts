@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, HttpStatus, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelope, ApiErrors, AuthUser, CurrentUser, RequirePermissions, ResponseMessage } from '@app/common';
 import { ApiSchoolHeader, SchoolId } from '../../shared/school-context';
@@ -31,6 +43,7 @@ export class QuizzesController {
   }
 
   @Post('permissions')
+  @HttpCode(HttpStatus.OK)
   @RequirePermissions(PERMISSIONS.EXAMS_MANAGE)
   @ResponseMessage('Quiz permissions updated')
   @ApiOperation({ summary: 'Configure online test creation permissions for staff members' })
@@ -46,11 +59,15 @@ export class QuizzesController {
 
   @Get(':id')
   @RequirePermissions(PERMISSIONS.EXAMS_VIEW)
-  @ApiOperation({ summary: 'Get full details of a quiz including question bank' })
+  @ApiOperation({
+    summary: 'Get full details of a quiz including question bank',
+    description:
+      'Until the quiz window closes, `correct_option` and `explanation` are null for a viewer who is not the quiz teacher and cannot manage exams (exams.manage, Admin, Principal).',
+  })
   @ApiEnvelope(Object)
   @ApiErrors(HttpStatus.NOT_FOUND)
-  get(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
-    return this.quizzes.getAdminQuiz(schoolId, id);
+  get(@SchoolId() schoolId: number, @CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.quizzes.getAdminQuiz(schoolId, id, user);
   }
 
   @Patch(':id')
@@ -78,6 +95,7 @@ export class QuizzesController {
   }
 
   @Post(':id/approve')
+  @HttpCode(HttpStatus.OK)
   @RequirePermissions(PERMISSIONS.EXAMS_MANAGE)
   @ResponseMessage('Quiz approved and scheduled')
   @ApiOperation({ summary: 'Approve quiz and send notification to parents' })
@@ -88,6 +106,7 @@ export class QuizzesController {
   }
 
   @Post(':id/reject')
+  @HttpCode(HttpStatus.OK)
   @RequirePermissions(PERMISSIONS.EXAMS_MANAGE)
   @ResponseMessage('Quiz rejected')
   @ApiOperation({ summary: 'Reject quiz with feedback to teacher' })
@@ -104,11 +123,15 @@ export class QuizzesController {
 
   @Get(':id/analytics')
   @RequirePermissions(PERMISSIONS.EXAMS_VIEW)
-  @ApiOperation({ summary: 'Quiz analytics: score distribution, completion rate, and question-level stats' })
+  @ApiOperation({
+    summary: 'Quiz analytics: score distribution, completion rate, and question-level stats',
+    description:
+      'Until the quiz window closes, `correct_option` in the question stats is null for a viewer who is not the quiz teacher and cannot manage exams.',
+  })
   @ApiEnvelope(Object)
   @ApiErrors(HttpStatus.NOT_FOUND)
-  analytics(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
-    return this.quizzes.getQuizAnalytics(schoolId, id);
+  analytics(@SchoolId() schoolId: number, @CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.quizzes.getQuizAnalytics(schoolId, id, user);
   }
 
   @Post()

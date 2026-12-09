@@ -26,8 +26,9 @@ export class ParentPreviewController {
   ) {}
 
   private async assertAccess(user: AuthUser, studentId: number, requiredPermission?: string): Promise<void> {
-    if (requiredPermission && user.permissions?.includes(requiredPermission)) return;
-    if (user.permissions?.includes(PERMISSIONS.STUDENTS_VIEW)) return;
+    const permissions = user.permissions ?? [];
+    const needed = requiredPermission ? [PERMISSIONS.STUDENTS_VIEW, requiredPermission] : [PERMISSIONS.STUDENTS_VIEW];
+    if (needed.every((permission) => permissions.includes(permission))) return;
     if (user.roles?.includes(ROLES.PARENT)) {
       await this.mobileAccess.childSchool(user.id, studentId);
       return;

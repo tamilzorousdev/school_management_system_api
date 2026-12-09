@@ -82,7 +82,7 @@ describe('TimetableService.setSlot', () => {
       merge: jest.fn((target: object, value: object) => Object.assign(target, value)),
       save,
     } as unknown as Repository<TimetableSlot>;
-    return { service: new TimetableService(bells, slots, dataSource), save };
+    return { service: new TimetableService(bells, slots, dataSource, { timeZone: 'Asia/Kolkata' } as never), save };
   }
 
   it('blocks a teacher who is busy in another section', async () => {

@@ -31,7 +31,7 @@ const RESULTS: Record<string, { points_value: number; is_podium: boolean; is_win
   participated: { points_value: 1, is_podium: false, is_win: false },
 };
 
-function build(parents: number[]) {
+function build(parents: number[], options: { noStudent?: boolean } = {}) {
   const saved: Partial<StudentAchievement>[] = [];
   const repo = {
     create: jest.fn((value) => value),
@@ -68,7 +68,7 @@ function build(parents: number[]) {
     ),
   } as unknown as Repository<import('./entities/achievement-result.entity').AchievementResultOption>;
   const query = jest.fn(async (sql: string) => {
-    if (sql.includes('FROM students')) return [{ id: 12, name: 'Kavin Narayanan' }];
+    if (sql.includes('FROM students')) return options.noStudent ? [] : [{ id: 12, name: 'Kavin Narayanan' }];
     if (sql.includes('student_guardians')) return parents.map((id) => ({ user_id: id }));
     if (sql.includes('FROM users')) return [{ id: 9, name: 'Priya Venkatesh' }];
     return [];
@@ -174,5 +174,35 @@ describe('sports and activities', () => {
   it('shares a rank on equal points', () => {
     const ranked = rankRows([{ points: 40 }, { points: 20 }, { points: 20 }, { points: 8 }]);
     expect(ranked.map((row) => row.rank)).toEqual([1, 2, 2, 4]);
+  });
+});
+
+describe('AchievementsService option and student checks', () => {
+  it('names the field when the category is not in the list', async () => {
+    const { service } = build([]);
+    await expect(service.create(1, 12, { ...input, category: 'music' as never }, actor)).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_FAILED',
+        errors: [{ field: 'category', message: 'Choose a category from the list, or add it first' }],
+      },
+    });
+  });
+
+  it('refuses an unknown level filter on the school list', async () => {
+    const { service } = build([]);
+    await expect(service.listSchool(1, { level: 'world' } as never)).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_FAILED',
+        errors: [{ field: 'level', message: 'Choose a level from the list, or add it first' }],
+      },
+    });
+  });
+
+  it('reports the student as not found before looking for the achievement', async () => {
+    const { service } = build([], { noStudent: true });
+    await expect(service.remove(1, 140, 5)).rejects.toMatchObject({ response: { code: 'STUDENT_NOT_FOUND' } });
+    await expect(service.update(1, 140, 5, { title: 'New title' } as never)).rejects.toMatchObject({
+      response: { code: 'STUDENT_NOT_FOUND' },
+    });
   });
 });

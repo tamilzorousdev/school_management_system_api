@@ -69,12 +69,13 @@ export class ExamSeatingController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions(PERMISSIONS.EXAMS_MANAGE)
   @ApiOperation({ summary: 'Remove an invigilator assignment' })
+  @ApiErrors(HttpStatus.NOT_FOUND)
   deleteInvigilator(
     @SchoolId() schoolId: number,
-    @Param('id', ParseIntPipe) _examId: number,
+    @Param('id', ParseIntPipe) examId: number,
     @Param('invigilatorId', ParseIntPipe) invigilatorId: number,
   ) {
-    return this.halls.deleteInvigilator(schoolId, invigilatorId);
+    return this.halls.deleteInvigilator(schoolId, examId, invigilatorId);
   }
 
   @Get('halls/:hallId/door-chart')

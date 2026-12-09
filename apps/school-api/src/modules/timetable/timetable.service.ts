@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, MoreThan, Not, Repository } from 'typeorm';
 import { AppException } from '@app/common';
@@ -21,6 +21,8 @@ import { BellRow, resizeBell, teachingCount } from './bell-size';
 import { BellPeriod } from './entities/bell-period.entity';
 import { TimetableSlot } from './entities/timetable-slot.entity';
 import { yearWhere } from '../../shared/year-context';
+import { appConfig, AppConfig } from '../../config/configuration';
+import { todayIn } from '../../shared/dates';
 import { assertCanScheduleOneMore, teacherLoads } from '../staff/teacher-load';
 
 export const SCHOOL_DAYS = [1, 2, 3, 4, 5, 6];
@@ -98,6 +100,7 @@ export class TimetableService {
     @InjectRepository(BellPeriod) private readonly bells: Repository<BellPeriod>,
     @InjectRepository(TimetableSlot) private readonly slots: Repository<TimetableSlot>,
     private readonly dataSource: DataSource,
+    @Inject(appConfig.KEY) private readonly app: AppConfig,
   ) {}
 
   async periods(schoolId: number, classId?: number): Promise<BellPeriodDto[]> {
@@ -167,6 +170,7 @@ export class TimetableService {
     if (!teaching) throw AppException.badRequest('Add at least one teaching period', 'BELL_INVALID');
     const classId = dto.class_id ?? null;
     if (classId) {
+      await this.assertClass(schoolId, classId);
       await this.dataSource.query(
         `DELETE FROM timetable_slots t
          USING sections sec
@@ -183,6 +187,7 @@ export class TimetableService {
       );
     }
     await this.saveBell(schoolId, dto.items, classId);
+    await this.dropStaleCovers(schoolId);
     return this.periods(schoolId, classId ?? undefined);
   }
 
@@ -224,6 +229,7 @@ export class TimetableService {
   }
 
   async resetClassPeriods(schoolId: number, classId: number): Promise<BellPeriodDto[]> {
+    await this.assertClass(schoolId, classId);
     await this.bells.delete({ school_id: schoolId, class_id: classId });
     const periods = await this.periods(schoolId, classId);
     const teaching = periods.filter((period) => period.period_no !== null).length;
@@ -233,6 +239,7 @@ export class TimetableService {
        WHERE t.section_id = sec.id AND t.school_id = $1 AND sec.class_id = $2 AND t.period_no > $3`,
       [schoolId, classId, teaching],
     );
+    await this.dropStaleCovers(schoolId);
     return periods;
   }
 
@@ -358,12 +365,14 @@ export class TimetableService {
         room: room ?? null,
       }),
     );
+    await this.dropStaleCovers(schoolId);
     return this.sectionGrid(schoolId, sectionId);
   }
 
   async clearSlot(schoolId: number, sectionId: number, day: number, period: number): Promise<SectionTimetableDto> {
     await this.section(schoolId, sectionId);
     await this.slots.delete({ section_id: sectionId, day_of_week: day, period_no: period });
+    await this.dropStaleCovers(schoolId);
     return this.sectionGrid(schoolId, sectionId);
   }
 
@@ -448,6 +457,26 @@ export class TimetableService {
   async today(schoolId: number, userId: number, day: number): Promise<SlotDto[]> {
     const grid = await this.teacherGrid(schoolId, userId);
     return grid.slots.filter((slot) => slot.day_of_week === day);
+  }
+
+  private async dropStaleCovers(schoolId: number): Promise<void> {
+    await this.dataSource.query(
+      `DELETE FROM substitutions sb
+       WHERE sb.school_id = $1 AND sb.date >= $2
+         AND NOT EXISTS (
+           SELECT 1 FROM timetable_slots t
+           WHERE t.id = sb.slot_id AND t.teacher_user_id IS NOT DISTINCT FROM sb.absent_user_id
+         )`,
+      [schoolId, todayIn(this.app.timeZone)],
+    );
+  }
+
+  private async assertClass(schoolId: number, classId: number): Promise<void> {
+    const [row] = await this.dataSource.query(
+      `SELECT id FROM classes WHERE id = $1 AND school_id = $2 AND deleted_at IS NULL`,
+      [classId, schoolId],
+    );
+    if (!row) throw AppException.notFound('Class not found', 'CLASS_NOT_FOUND');
   }
 
   private async saveBell(
@@ -593,6 +622,7 @@ export class TimetableService {
       await this.slots.save(entities);
     }
 
+    await this.dropStaleCovers(schoolId);
     return this.sectionGrid(schoolId, sectionId);
   }
 
