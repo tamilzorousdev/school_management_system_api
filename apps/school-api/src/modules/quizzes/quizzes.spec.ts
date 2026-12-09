@@ -228,7 +228,9 @@ describe('QuizzesService', () => {
     });
 
     it('refuses an unknown subject', async () => {
-      mockDataSource.query.mockResolvedValue([]);
+      mockDataSource.query.mockImplementation((sql: string) =>
+        Promise.resolve(sql.includes('FROM subjects') ? [] : [{ id: 2 }]),
+      );
       await expect(service.create(1, 10, dto)).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'SUBJECT_NOT_FOUND' }),
       });
@@ -542,6 +544,146 @@ describe('QuizzesService', () => {
       mockDataSource.query.mockResolvedValue([]);
       await service.adminDelete(1, 5);
       expect(mockQuizRepo.softDelete).toHaveBeenCalledWith(5);
+    });
+  });
+
+  describe('school scope of a new quiz', () => {
+    const admin = { id: 2, school_id: 1, roles: ['ADMIN'], permissions: ['exams.manage'] } as unknown as AuthUser;
+    const dto = {
+      academic_year_id: 1,
+      subject_id: 10,
+      section_id: 20,
+      title: 'Scoped',
+      duration_minutes: 30,
+      start_at: OPENS,
+      end_at: CLOSES,
+      questions: [
+        {
+          question_text: 'Q1',
+          options: [
+            { key: 'A', text: 'x' },
+            { key: 'B', text: 'y' },
+          ],
+          correct_option: 'A',
+        },
+      ],
+    };
+    const missing = (table: string) =>
+      mockDataSource.query.mockImplementation((sql: string) =>
+        Promise.resolve(sql.includes(`FROM ${table} `) ? [] : [{ id: 2 }]),
+      );
+
+    it.each([
+      ['academic_years', 'ACADEMIC_YEAR_NOT_FOUND'],
+      ['sections', 'SECTION_NOT_FOUND'],
+      ['subjects', 'SUBJECT_NOT_FOUND'],
+    ])('refuses an office quiz when %s is not of the school', async (table, code) => {
+      missing(table);
+      await expect(service.adminCreate(1, admin, dto)).rejects.toMatchObject({
+        response: expect.objectContaining({ code }),
+      });
+      expect(mockQuizRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses an office quiz for a teacher who is not staff of the school', async () => {
+      missing('staff');
+      await expect(service.adminCreate(1, admin, { ...dto, teacher_user_id: 999 })).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'TEACHER_NOT_FOUND' }),
+      });
+    });
+
+    it('refuses a section of another school on the teacher route for an admin', async () => {
+      missing('sections');
+      await expect(service.create(1, 2, dto, admin)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'SECTION_NOT_FOUND' }),
+      });
+    });
+
+    it('checks the section against the school and the academic year', async () => {
+      mockQuizRepo.findOne.mockResolvedValue({ id: 1, questions: [] });
+      await service.adminCreate(1, admin, dto);
+      const sectionCall = mockDataSource.query.mock.calls.find(([sql]) => String(sql).includes('FROM sections'));
+      expect(sectionCall?.[1]).toEqual([20, 1, 1]);
+    });
+
+    it('takes the assigned teacher only from a section of the same school', async () => {
+      mockQuizRepo.findOne.mockResolvedValue({ id: 1, questions: [] });
+      await service.adminCreate(1, admin, dto);
+      const lookup = mockDataSource.query.mock.calls.find(([sql]) => String(sql).includes('FROM teacher_assignments'));
+      expect(lookup?.[0]).toContain('s.school_id = $3');
+      expect(lookup?.[1]).toEqual([20, 10, 1]);
+    });
+
+    it('notifies only guardians of the quiz school', async () => {
+      mockQuizRepo.findOne.mockResolvedValue({ id: 1, questions: [] });
+      await service.adminCreate(1, admin, dto);
+      await new Promise((resolve) => setImmediate(resolve));
+      const audience = mockDataSource.query.mock.calls.find(([sql]) => String(sql).includes('FROM guardians'));
+      expect(audience?.[0]).toContain('g.school_id = $3');
+      expect(audience?.[1]).toEqual([20, 1, 1]);
+    });
+  });
+
+  describe('answer key of a quiz that is not over', () => {
+    const live = () => ({
+      id: 8,
+      school_id: 1,
+      teacher_user_id: 40,
+      status: 'approved',
+      total_marks: 1,
+      pass_marks: null,
+      start_at: new Date(Date.now() - 60_000),
+      end_at: new Date(Date.now() + 60 * 60_000),
+      questions: [
+        {
+          id: 1,
+          sequence: 1,
+          question_text: 'Q',
+          question_type: 'single_choice',
+          options: [],
+          correct_option: 'A',
+          explanation: 'because',
+          marks: 1,
+        },
+      ],
+    });
+    const otherTeacher = { id: 41, roles: ['TEACHER'], permissions: ['exams.view'] } as unknown as AuthUser;
+    const author = { id: 40, roles: ['TEACHER'], permissions: ['exams.view'] } as unknown as AuthUser;
+    const principal = { id: 3, roles: ['PRINCIPAL'], permissions: [] } as unknown as AuthUser;
+
+    beforeEach(() => mockDataSource.query.mockResolvedValue([]));
+
+    it('hides it from a teacher who did not set the quiz', async () => {
+      mockQuizRepo.findOne.mockResolvedValue(live());
+      const quiz = await service.getAdminQuiz(1, 8, otherTeacher);
+      expect(quiz.questions?.[0]).toMatchObject({ correct_option: null, explanation: null, question_text: 'Q' });
+    });
+
+    it('shows it to the quiz teacher and to a principal', async () => {
+      mockQuizRepo.findOne.mockResolvedValue(live());
+      expect((await service.getAdminQuiz(1, 8, author)).questions?.[0].correct_option).toBe('A');
+      mockQuizRepo.findOne.mockResolvedValue(live());
+      expect((await service.getAdminQuiz(1, 8, principal)).questions?.[0].explanation).toBe('because');
+    });
+
+    it('shows it to everyone once the window has closed', async () => {
+      mockQuizRepo.findOne.mockResolvedValue({ ...live(), end_at: new Date(Date.now() - 60_000) });
+      expect((await service.getAdminQuiz(1, 8, otherTeacher)).questions?.[0].correct_option).toBe('A');
+    });
+
+    it('hides it in the analytics question stats', async () => {
+      mockQuizRepo.findOne.mockResolvedValue(live());
+      mockSubmissionRepo.find.mockResolvedValue([]);
+      mockAnswerRepo.createQueryBuilder.mockReturnValue({
+        innerJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+      });
+      const hidden = await service.getQuizAnalytics(1, 8, otherTeacher);
+      expect(hidden.question_stats[0].correct_option).toBeNull();
+      mockQuizRepo.findOne.mockResolvedValue(live());
+      const shown = await service.getQuizAnalytics(1, 8, author);
+      expect(shown.question_stats[0].correct_option).toBe('A');
     });
   });
 

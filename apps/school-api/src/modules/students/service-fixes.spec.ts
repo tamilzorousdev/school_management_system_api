@@ -195,7 +195,7 @@ describe('Group A/B/C service regression fixes', () => {
       query: jest.fn().mockResolvedValue([]),
       getRepository: (e: unknown) => repos.get(e),
     } as unknown as DataSource;
-    const service = new TimetableService(bells, slots, dataSource);
+    const service = new TimetableService(bells, slots, dataSource, { timeZone: 'Asia/Kolkata' } as never);
     await service.periods(99999).then(
       () => fail('expected not found'),
       (err: AppException) => expect(codeOf(err)).toBe('SCHOOL_NOT_FOUND'),

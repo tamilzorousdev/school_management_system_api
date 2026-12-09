@@ -128,11 +128,20 @@ export class ExamHallsService {
     updates.push(`updated_at = NOW()`);
     values.push(hallId, schoolId);
 
-    const [updated] = await this.dataSource.query(
+    const [rows]: [ExamHall[], number] = await this.dataSource.query(
       `UPDATE exam_halls SET ${updates.join(', ')} WHERE id = $${idx++} AND school_id = $${idx++} RETURNING *`,
       values,
     );
-    return updated;
+    return rows[0];
+  }
+
+  private async examOf(schoolId: number, examId: number) {
+    const [exam] = await this.dataSource.query(
+      `SELECT * FROM exams WHERE id = $1 AND school_id = $2 AND deleted_at IS NULL`,
+      [examId, schoolId],
+    );
+    if (!exam) throw AppException.notFound('Exam not found', 'EXAM_NOT_FOUND');
+    return exam;
   }
 
   async deleteHall(schoolId: number, hallId: number): Promise<void> {
@@ -304,6 +313,7 @@ export class ExamHallsService {
   }
 
   async clearExamSeating(schoolId: number, examId: number): Promise<void> {
+    await this.examOf(schoolId, examId);
     await this.dataSource.query(`DELETE FROM exam_hall_allocations WHERE exam_id = $1 AND school_id = $2`, [
       examId,
       schoolId,
@@ -311,6 +321,7 @@ export class ExamHallsService {
   }
 
   async listInvigilators(schoolId: number, examId: number) {
+    await this.examOf(schoolId, examId);
     return this.dataSource.query(
       `SELECT i.id, i.exam_id, i.hall_id, h.name as hall_name,
               i.teacher_user_id, u.name as teacher_name, u.mobile as teacher_phone,
@@ -325,6 +336,7 @@ export class ExamHallsService {
   }
 
   async assignInvigilator(schoolId: number, examId: number, dto: AssignInvigilatorDto) {
+    await this.examOf(schoolId, examId);
     const [hall] = await this.dataSource.query(
       `SELECT id FROM exam_halls WHERE id = $1 AND school_id = $2 AND deleted_at IS NULL`,
       [dto.hall_id, schoolId],
@@ -346,11 +358,14 @@ export class ExamHallsService {
     return created;
   }
 
-  async deleteInvigilator(schoolId: number, invigilatorId: number): Promise<void> {
-    await this.dataSource.query(`UPDATE exam_invigilators SET deleted_at = NOW() WHERE id = $1 AND school_id = $2`, [
-      invigilatorId,
-      schoolId,
-    ]);
+  async deleteInvigilator(schoolId: number, examId: number, invigilatorId: number): Promise<void> {
+    await this.examOf(schoolId, examId);
+    const [, affected]: [unknown[], number] = await this.dataSource.query(
+      `UPDATE exam_invigilators SET deleted_at = NOW()
+       WHERE id = $1 AND school_id = $2 AND exam_id = $3 AND deleted_at IS NULL`,
+      [invigilatorId, schoolId, examId],
+    );
+    if (!affected) throw AppException.notFound('Invigilator assignment not found', 'INVIGILATOR_NOT_FOUND');
   }
 
   async getTeacherInvigilations(schoolId: number, teacherUserId: number) {
@@ -457,14 +472,8 @@ export class ExamHallsService {
   }
 
   async generateDoorChartPdf(schoolId: number, examId: number, hallId: number): Promise<Buffer> {
-    const [exam] = await this.dataSource.query(`SELECT * FROM exams WHERE id = $1 AND school_id = $2`, [
-      examId,
-      schoolId,
-    ]);
-    const [hall] = await this.dataSource.query(`SELECT * FROM exam_halls WHERE id = $1 AND school_id = $2`, [
-      hallId,
-      schoolId,
-    ]);
+    const exam = await this.examOf(schoolId, examId);
+    const hall = await this.getHall(schoolId, hallId);
     const [school] = await this.dataSource.query(`SELECT name FROM schools WHERE id = $1`, [schoolId]);
 
     const seating = await this.getExamSeating(schoolId, examId, hallId);
@@ -536,10 +545,7 @@ export class ExamHallsService {
   }
 
   async generateHallTicketsPdf(schoolId: number, examId: number, classId?: number): Promise<Buffer> {
-    const [exam] = await this.dataSource.query(`SELECT * FROM exams WHERE id = $1 AND school_id = $2`, [
-      examId,
-      schoolId,
-    ]);
+    const exam = await this.examOf(schoolId, examId);
     const [school] = await this.dataSource.query(`SELECT name, address, phone FROM schools WHERE id = $1`, [schoolId]);
 
     let studentsQuery = `
@@ -726,7 +732,16 @@ export class ExamHallsService {
     return created;
   }
 
+  private async assertGradingScale(schoolId: number, scaleId: number): Promise<void> {
+    const [scale] = await this.dataSource.query(
+      `SELECT id FROM grading_scales WHERE id = $1 AND school_id = $2 AND deleted_at IS NULL`,
+      [scaleId, schoolId],
+    );
+    if (!scale) throw AppException.notFound('Grading scale not found', 'GRADING_SCALE_NOT_FOUND');
+  }
+
   async setDefaultGradingScale(schoolId: number, scaleId: number): Promise<void> {
+    await this.assertGradingScale(schoolId, scaleId);
     await this.dataSource.transaction(async (tx) => {
       await tx.query(`UPDATE grading_scales SET is_default = false WHERE school_id = $1`, [schoolId]);
       await tx.query(
@@ -737,6 +752,7 @@ export class ExamHallsService {
   }
 
   async deleteGradingScale(schoolId: number, scaleId: number): Promise<void> {
+    await this.assertGradingScale(schoolId, scaleId);
     await this.dataSource.query(`UPDATE grading_scales SET deleted_at = NOW() WHERE id = $1 AND school_id = $2`, [
       scaleId,
       schoolId,

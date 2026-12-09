@@ -277,6 +277,7 @@ export class StudentRecordsService {
   }
 
   private async findNote(schoolId: number, studentId: number, noteId: number): Promise<BehaviourNote> {
+    await this.assertStudent(schoolId, studentId);
     const note = await this.notes.findOneBy({ id: noteId, student_id: studentId, school_id: schoolId });
     if (!note) throw AppException.notFound('Behaviour note not found', 'BEHAVIOUR_NOTE_NOT_FOUND');
     return note;

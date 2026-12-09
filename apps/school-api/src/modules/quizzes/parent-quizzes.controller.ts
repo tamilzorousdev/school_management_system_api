@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpStatus, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelope, ApiErrors, AuthUser, CurrentUser, RequireRoles, ResponseMessage } from '@app/common';
 import { ROLES } from '../access/access.catalog';
@@ -22,6 +22,7 @@ export class ParentQuizzesController {
   }
 
   @Post(':quizId/start')
+  @HttpCode(HttpStatus.OK)
   @ResponseMessage('Quiz started')
   @ApiOperation({ summary: 'Start a quiz: begins timer and returns questions without answers' })
   @ApiEnvelope(Object, { message: 'Quiz started' })
@@ -35,6 +36,7 @@ export class ParentQuizzesController {
   }
 
   @Post(':quizId/submit')
+  @HttpCode(HttpStatus.OK)
   @ResponseMessage('Quiz submitted')
   @ApiOperation({ summary: 'Submit quiz answers: auto-scored with pass/fail and marks' })
   @ApiEnvelope(Object, { message: 'Quiz submitted' })

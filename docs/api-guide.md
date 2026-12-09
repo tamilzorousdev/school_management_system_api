@@ -244,6 +244,15 @@ Show `message` to the user. Use `error` to decide what to do. Use `errors[].fiel
 | `SURVEY_ANSWER_REQUIRED`, `SURVEY_ANSWER_INVALID`                                                                                         | 400     | Highlight `errors[].field` = `answers.<question_id>`                                                                                                                                                                      |
 | `SURVEY_LOCKED`, `SURVEY_NOT_DRAFT`, `SURVEY_ANONYMOUS`                                                                                   | 409/403 | Admin web: questions cannot change after the first answer; only a draft can be sent or deleted; an anonymous form has no not-answered list                                                                                |
 
+A malformed path or query value (for example `/admin/exams/abc`) also returns `VALIDATION_FAILED`, never a bare `BAD_REQUEST`.
+
+Rules behind some of these codes:
+
+- Achievements: an unknown `category`, `event_scope`, `level` or `result` (on create, update and the list filters) returns 400 `VALIDATION_FAILED` with `errors[].field` set to that field. Editing or deleting an achievement or note of a student in another school returns 404 `STUDENT_NOT_FOUND`.
+- Attendance: `PUT /admin/attendance/bulk` for a future date returns 400 `FUTURE_DATE`. The monthly view of an unknown student returns 404 `STUDENT_NOT_FOUND`. A student leave can be approved or rejected by a user with `attendance.manage` or `leave.approve`.
+- Timetable: `PUT /admin/timetable/periods` with a `class_id`, and `DELETE /admin/timetable/classes/{classId}/periods`, return 404 `CLASS_NOT_FOUND` for a class of another school. `POST /admin/timetable/sections/{id}/auto-generate` returns 200. After any timetable change, future substitution covers whose period no longer belongs to the absent teacher are removed.
+- Homework: reading a submission of another school's homework returns 404 `DIARY_NOT_FOUND`.
+
 ## Field conventions
 
 - Field names are `snake_case`.
@@ -1235,6 +1244,8 @@ Query (all optional): `academic_year_id` (default: the current year, else the la
 
 Errors: `403 NOT_CLASS_TEACHER` (teacher routes restricted to the section's class teacher), `404 STUDENT_NOT_FOUND`, `ENROLLMENT_NOT_FOUND`, `TERM_NOT_FOUND`, `EXAM_NOT_FOUND`, `SECTION_NOT_FOUND`, `CHILD_NOT_FOUND`; the PDFs and remark/sign scope checks give `404 NO_PUBLISHED_RESULTS` when nothing is published yet.
 
+Halls, seating, invigilators, door chart and hall tickets check the exam first: an exam of another school or a deleted one gives 404 `EXAM_NOT_FOUND`. `DELETE /admin/exams/{id}/invigilators/{invigilatorId}` gives 404 `INVIGILATOR_NOT_FOUND` when the duty is not on that exam. `PUT .../grading-scales/{id}/set-default` and `DELETE .../grading-scales/{id}` give 404 `GRADING_SCALE_NOT_FOUND` and leave the current default untouched. `PUT /admin/exams/halls/{id}` returns the hall object. The section report-card PDF skips students with no marks in scope (404 `NO_PUBLISHED_RESULTS` when none have marks). A failed card's remark reads "Needs to work harder in the subjects marked below the pass mark."
+
 ## Online tests and quizzes (3.7)
 
 LMS computer-based MCQ quizzes created by subject teachers, approved by principal/admin, scheduled with live countdown timers, auto-submitted on timeout, and instantly graded.
@@ -1257,6 +1268,10 @@ LMS computer-based MCQ quizzes created by subject teachers, approved by principa
 | `POST /mobile/parent/children/{id}/quizzes/{quizId}/start`  | Parent                 | Start quiz session; calculates remaining seconds and delivers questions without answer keys                                                                                                                                                                                                                    |
 | `POST /mobile/parent/children/{id}/quizzes/{quizId}/submit` | Parent                 | Submit answers; automatically scores test, sets pass/fail, and notifies parents                                                                                                                                                                                                                                |
 | `GET /mobile/parent/children/{id}/quizzes/{quizId}/result`  | Parent                 | Instant score report, pass/fail badge, and question-by-question review with solutions and teacher explanations                                                                                                                                                                                                 |
+
+Creating a quiz (teacher or admin route) checks that `academic_year_id`, `section_id` (a section of that year) and `subject_id` belong to the caller's school: 404 `ACADEMIC_YEAR_NOT_FOUND`, `SECTION_NOT_FOUND` or `SUBJECT_NOT_FOUND`. On `POST /admin/quizzes` a `teacher_user_id` that is not a staff member of the school gives 404 `TEACHER_NOT_FOUND`. Until a quiz's `end_at`, `GET /admin/quizzes/{id}` returns `correct_option` and `explanation` as null, and its analytics return `correct_option` as null, for a viewer who is not the quiz teacher and has no `exams.manage` (Admin and Principal always see them).
+
+`POST /admin/quizzes/permissions`, `.../approve`, `.../reject`, `POST /mobile/teacher/quizzes/{id}/submit-for-approval`, and the parent `start` and `submit` return **200** (they change state, they do not create a resource). A super admin calls the teacher quiz routes with `X-School-Id`; without it the response is 400 `SCHOOL_REQUIRED`.
 
 ## App banners (image banners on the home screen)
 

@@ -212,9 +212,13 @@ export function overallOf(
   };
 }
 
+export function hasEnteredMark(exam: CardExamInput): boolean {
+  return exam.subjects.some((subject) => subject.marks !== null || subject.is_absent);
+}
+
 export function remarkFor(overall: CardOverall): string {
   if (overall.percent === null) return 'Results will appear here once marks are published.';
-  if (overall.result === 'fail') return 'Needs to work harder in the subjects marked Needs Improvement.';
+  if (overall.result === 'fail') return 'Needs to work harder in the subjects marked below the pass mark.';
   if (overall.percent >= 91) return 'Outstanding performance. Keep it up!';
   if (overall.percent >= 81) return 'Excellent work, consistent across subjects.';
   if (overall.percent >= 71) return 'Very good progress. Aim higher next term.';

@@ -1,4 +1,4 @@
-import { ArgumentsHost, Logger } from '@nestjs/common';
+import { ArgumentsHost, BadRequestException, Logger } from '@nestjs/common';
 import { ValidationError } from 'class-validator';
 import { QueryFailedError } from 'typeorm';
 import { AppException } from '../exceptions/app.exception';
@@ -29,6 +29,21 @@ describe('AllExceptionsFilter', () => {
     const { status, body } = run(AppException.unauthorized('Incorrect OTP', 'OTP_INVALID'));
     expect(status).toBe(401);
     expect(body).toEqual({ status: 401, error: 'OTP_INVALID', message: 'Incorrect OTP' });
+  });
+
+  it('reports a built-in pipe failure as VALIDATION_FAILED', () => {
+    const { status, body } = run(new BadRequestException('Validation failed (numeric string is expected)'));
+    expect(status).toBe(400);
+    expect(body).toEqual({
+      status: 400,
+      error: 'VALIDATION_FAILED',
+      message: 'Validation failed (numeric string is expected)',
+    });
+  });
+
+  it('keeps BAD_REQUEST for other bad requests without a code', () => {
+    const { body } = run(new BadRequestException('Something else'));
+    expect(body).toEqual({ status: 400, error: 'BAD_REQUEST', message: 'Something else' });
   });
 
   it('includes field errors for validation', () => {

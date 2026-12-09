@@ -691,6 +691,7 @@ export class DiaryService {
     studentId: number,
     entryId: number,
   ): Promise<DiarySubmissionDto | null> {
+    await this.schoolEntry(schoolId, entryId);
     const submission = await this.submissions.findOne({
       where: { school_id: schoolId, entry_id: entryId, student_id: studentId },
     });

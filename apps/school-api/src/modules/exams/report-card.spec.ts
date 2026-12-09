@@ -131,7 +131,7 @@ describe('report card', () => {
     ]);
     expect(weakSubject.subjects.find((row) => row.name === 'Mathematics')!.passed).toBe(false);
     expect(weakSubject.overall.result).toBe('fail');
-    expect(weakSubject.remarks).toMatch(/Needs Improvement/);
+    expect(weakSubject.remarks).toMatch(/below the pass mark/);
   });
 
   it('is incomplete with no complete exam', () => {
@@ -205,9 +205,9 @@ describe('report card', () => {
     });
   });
 
-  it('points a failed card at the subjects marked Needs Improvement', () => {
+  it('points a failed card at the subjects below the pass mark', () => {
     expect(remarkFor({ total: 0, max_total: 0, grade: null, percent: 57.6, result: 'fail' })).toMatch(
-      /Needs Improvement/,
+      /below the pass mark/,
     );
   });
 });

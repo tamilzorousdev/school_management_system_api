@@ -85,32 +85,40 @@ export class AchievementsService {
   private async assertCategory(name: string): Promise<AchievementCategoryOption> {
     const row = await this.categoryOptions.findOneBy({ name });
     if (!row)
-      throw AppException.badRequest(
-        'Choose a category from the list, or add it first',
-        'ACHIEVEMENT_CATEGORY_NOT_FOUND',
-      );
+      throw AppException.validation([
+        { field: 'category', message: 'Choose a category from the list, or add it first' },
+      ]);
     return row;
   }
 
   private async assertEventScope(name: string): Promise<AchievementEventScopeOption> {
     const row = await this.eventScopeOptions.findOneBy({ name });
     if (!row)
-      throw AppException.badRequest('Choose an event from the list, or add it first', 'ACHIEVEMENT_EVENT_NOT_FOUND');
+      throw AppException.validation([
+        { field: 'event_scope', message: 'Choose an event from the list, or add it first' },
+      ]);
     return row;
   }
 
   private async assertLevel(name: string): Promise<AchievementLevelOption> {
     const row = await this.levelOptions.findOneBy({ name });
     if (!row)
-      throw AppException.badRequest('Choose a level from the list, or add it first', 'ACHIEVEMENT_LEVEL_NOT_FOUND');
+      throw AppException.validation([{ field: 'level', message: 'Choose a level from the list, or add it first' }]);
     return row;
   }
 
   private async assertResult(name: string): Promise<AchievementResultOption> {
     const row = await this.resultOptions.findOneBy({ name });
     if (!row)
-      throw AppException.badRequest('Choose a result from the list, or add it first', 'ACHIEVEMENT_RESULT_NOT_FOUND');
+      throw AppException.validation([{ field: 'result', message: 'Choose a result from the list, or add it first' }]);
     return row;
+  }
+
+  private async assertListFilters(query: AchievementListQueryDto): Promise<void> {
+    if (query.category && query.category !== 'non_academic') await this.assertCategory(query.category);
+    if (query.level) await this.assertLevel(query.level);
+    if (query.result && query.result !== 'podium') await this.assertResult(query.result);
+    if (query.event_scope) await this.assertEventScope(query.event_scope);
   }
 
   private async computePoints(level: string, result: string): Promise<number> {
@@ -191,6 +199,7 @@ export class AchievementsService {
   }
 
   async listSchool(schoolId: number, query: AchievementListQueryDto): Promise<Paginated<SchoolAchievementDto>> {
+    await this.assertListFilters(query);
     const qb = this.achievements.createQueryBuilder('a');
     await this.applyFilters(qb, schoolId, query);
     if (query.level) qb.andWhere('a.level = :level', { level: query.level });
@@ -403,6 +412,7 @@ export class AchievementsService {
   }
 
   private async find(schoolId: number, studentId: number, id: number): Promise<StudentAchievement> {
+    await this.student(schoolId, studentId);
     const row = await this.achievements.findOneBy({ id, school_id: schoolId, student_id: studentId });
     if (!row) throw AppException.notFound('Achievement not found', 'ACHIEVEMENT_NOT_FOUND');
     return row;

@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, HttpStatus, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelope, ApiErrors, RequirePermissions, ResponseMessage } from '@app/common';
 import { ApiSchoolHeader, SchoolId } from '../../shared/school-context';
@@ -38,7 +50,7 @@ export class TimetableController {
     summary: 'Replace the bell schedule. Teaching periods are numbered in order; breaks have no number.',
   })
   @ApiEnvelope(BellPeriodDto, { isArray: true, message: 'Bell schedule saved' })
-  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.CONFLICT)
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
   setPeriods(@SchoolId() schoolId: number, @Body() dto: BellScheduleDto) {
     return this.timetable.setPeriods(schoolId, dto);
   }
@@ -48,6 +60,7 @@ export class TimetableController {
   @ResponseMessage('Class bell schedule reset to default')
   @ApiOperation({ summary: 'Reset a class bell schedule to default' })
   @ApiEnvelope(BellPeriodDto, { isArray: true })
+  @ApiErrors(HttpStatus.NOT_FOUND)
   resetClassPeriods(@SchoolId() schoolId: number, @Param('classId', ParseIntPipe) classId: number) {
     return this.timetable.resetClassPeriods(schoolId, classId);
   }
@@ -86,6 +99,7 @@ export class TimetableController {
   }
 
   @Post('sections/:id/auto-generate')
+  @HttpCode(HttpStatus.OK)
   @RequirePermissions(PERMISSIONS.TIMETABLE_MANAGE)
   @ResponseMessage('Timetable automatically generated')
   @ApiOperation({

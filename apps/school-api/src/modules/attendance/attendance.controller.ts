@@ -12,7 +12,15 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ApiEnvelope, ApiErrors, AuthUser, CurrentUser, RequirePermissions, ResponseMessage } from '@app/common';
+import {
+  ApiEnvelope,
+  ApiErrors,
+  AppException,
+  AuthUser,
+  CurrentUser,
+  RequirePermissions,
+  ResponseMessage,
+} from '@app/common';
 import { ApiFile } from '../../shared/pdf-response';
 import { ApiSchoolHeader, SchoolId } from '../../shared/school-context';
 import { PERMISSIONS } from '../access/access.catalog';
@@ -40,6 +48,11 @@ import {
   MissedReportDto,
 } from './dto/attendance.dto';
 import { StudentLeaveService } from './student-leave.service';
+
+const canDecideStudentLeave = (user: AuthUser): boolean =>
+  [PERMISSIONS.ATTENDANCE_MANAGE, PERMISSIONS.LEAVE_APPROVE].some((permission) =>
+    user.permissions.includes(permission),
+  );
 
 @ApiTags('Admin · Attendance')
 @ApiBearerAuth()
@@ -235,9 +248,12 @@ export class StudentLeavesController {
 
   @Post(':id/decision')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions(PERMISSIONS.ATTENDANCE_MANAGE)
+  @RequirePermissions(PERMISSIONS.ATTENDANCE_VIEW)
   @ResponseMessage('Decision saved')
-  @ApiOperation({ summary: 'Approve or reject a waiting request. The parent is told in the app.' })
+  @ApiOperation({
+    summary: 'Approve or reject a waiting request. The parent is told in the app.',
+    description: 'Needs attendance.manage or leave.approve (the Principal decides with leave.approve).',
+  })
   @ApiEnvelope(StudentLeaveDto, { message: 'Decision saved' })
   @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
   decide(
@@ -246,6 +262,9 @@ export class StudentLeavesController {
     @Body() dto: LeaveDecisionDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    if (!canDecideStudentLeave(actor)) {
+      throw AppException.forbidden();
+    }
     return this.leaves.decide(schoolId, id, dto, actor);
   }
 }

@@ -166,7 +166,10 @@ async function main() {
       console.log(`dry run: ${planned.length} valid, ${rejected.length} rejected; nothing written`)
       return
     }
+    const sheetMaps = new Map()
     for (const p of planned) {
+      if (!sheetMaps.has(p.ws)) sheetMaps.set(p.ws, p.d)
+      p.d = sheetMaps.get(p.ws)
       ensureColumn(p.ws, p.d, 'outcome', OUTCOME_TITLE)
       ensureColumn(p.ws, p.d, 'cause', CAUSE_TITLE)
     }
@@ -175,7 +178,8 @@ async function main() {
       p.row.getCell(p.d.map.cause).value = isFail(p.status) ? p.cause : ''
       p.row.getCell(p.d.map.status).value = p.status
       if (p.d.map.actual) p.row.getCell(p.d.map.actual).value = p.actual
-      if (p.d.map.remarks && p.remarks) p.row.getCell(p.d.map.remarks).value = p.remarks
+      const note = p.d.map.actual ? p.remarks : [`Actual: ${p.actual}`, p.remarks].filter(Boolean).join(' | ')
+      if (p.d.map.remarks && note) p.row.getCell(p.d.map.remarks).value = note
       if (p.d.map.by) p.row.getCell(p.d.map.by).value = 'Claude (QA skill)'
       if (p.d.map.on) p.row.getCell(p.d.map.on).value = today
       p.row.commit()

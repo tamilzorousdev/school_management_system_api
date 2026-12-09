@@ -68,6 +68,7 @@ export class QuizzesService {
     const normalized = dto.questions.map((q, index) => normalizeQuestion(q, index));
 
     const academicYearId = dto.academic_year_id ?? (await this.currentAcademicYearId(schoolId));
+    await this.assertQuizTargets(schoolId, academicYearId, dto.section_id, dto.subject_id);
     await this.assertTeacherCanQuiz(schoolId, teacherUserId, dto.section_id, dto.subject_id, mustTeachClass(actor));
 
     const totalMarks = dto.questions.reduce((sum, q) => sum + (q.marks ?? 1), 0);
@@ -111,6 +112,53 @@ export class QuizzesService {
     return savedQuiz;
   }
 
+  private async exists(sql: string, params: unknown[]): Promise<boolean> {
+    const rows: unknown[] = await this.dataSource.query(sql, params);
+    return rows.length > 0;
+  }
+
+  private async assertQuizTargets(
+    schoolId: number,
+    academicYearId: number,
+    sectionId: number,
+    subjectId: number,
+  ): Promise<void> {
+    const yearFound = await this.exists(
+      'SELECT id FROM academic_years WHERE id = $1 AND school_id = $2 AND deleted_at IS NULL',
+      [academicYearId, schoolId],
+    );
+    if (!yearFound) throw AppException.notFound('Academic year not found', 'ACADEMIC_YEAR_NOT_FOUND');
+    const sectionFound = await this.exists(
+      'SELECT id FROM sections WHERE id = $1 AND school_id = $2 AND academic_year_id = $3 AND deleted_at IS NULL',
+      [sectionId, schoolId, academicYearId],
+    );
+    if (!sectionFound) throw AppException.notFound('Section not found in this academic year', 'SECTION_NOT_FOUND');
+    const subjectFound = await this.exists(
+      'SELECT id FROM subjects WHERE id = $1 AND school_id = $2 AND deleted_at IS NULL',
+      [subjectId, schoolId],
+    );
+    if (!subjectFound) throw AppException.notFound('Subject not found', 'SUBJECT_NOT_FOUND');
+  }
+
+  private async assertSchoolTeacher(schoolId: number, teacherUserId: number): Promise<void> {
+    const found = await this.exists(
+      'SELECT id FROM staff WHERE user_id = $1 AND school_id = $2 AND deleted_at IS NULL',
+      [teacherUserId, schoolId],
+    );
+    if (!found) throw AppException.notFound('Teacher not found in this school', 'TEACHER_NOT_FOUND');
+  }
+
+  private async assignedTeacher(schoolId: number, sectionId: number, subjectId: number): Promise<number | null> {
+    const [assignment]: { teacher_user_id: number }[] = await this.dataSource.query(
+      `SELECT ta.teacher_user_id FROM teacher_assignments ta
+       JOIN sections s ON s.id = ta.section_id
+       WHERE ta.section_id = $1 AND ta.subject_id = $2 AND s.school_id = $3 AND ta.deleted_at IS NULL
+       LIMIT 1`,
+      [sectionId, subjectId, schoolId],
+    );
+    return assignment?.teacher_user_id ? Number(assignment.teacher_user_id) : null;
+  }
+
   private async assertTeacherCanQuiz(
     schoolId: number,
     teacherUserId: number,
@@ -118,11 +166,6 @@ export class QuizzesService {
     subjectId: number,
     enforceAssignment: boolean,
   ): Promise<void> {
-    const subjects: { id: number }[] = await this.dataSource.query(
-      `SELECT id FROM subjects WHERE id = $1 AND school_id = $2 AND deleted_at IS NULL`,
-      [subjectId, schoolId],
-    );
-    if (!subjects.length) throw AppException.notFound('Subject not found', 'SUBJECT_NOT_FOUND');
     if (!enforceAssignment) return;
     const classes = await this.assignments.teacherClasses(schoolId, teacherUserId);
     const mine = classes.find((item) => item.section_id === sectionId);
@@ -143,6 +186,8 @@ export class QuizzesService {
 
   async adminCreate(schoolId: number, adminUser: AuthUser, dto: CreateQuizDto) {
     const academicYearId = dto.academic_year_id ?? (await this.currentAcademicYearId(schoolId));
+    await this.assertQuizTargets(schoolId, academicYearId, dto.section_id, dto.subject_id);
+    if (dto.teacher_user_id) await this.assertSchoolTeacher(schoolId, dto.teacher_user_id);
 
     const start = new Date(dto.start_at);
     const end = new Date(dto.end_at);
@@ -153,18 +198,8 @@ export class QuizzesService {
     const passMarks = dto.pass_marks ?? null;
     assertPassMarks(passMarks, totalMarks);
 
-    let teacherUserId = dto.teacher_user_id;
-    if (!teacherUserId) {
-      try {
-        const [assignment]: { teacher_user_id: number }[] = await this.dataSource.query(
-          `SELECT teacher_user_id FROM teacher_assignments WHERE section_id = $1 AND subject_id = $2 LIMIT 1`,
-          [dto.section_id, dto.subject_id],
-        );
-        teacherUserId = assignment?.teacher_user_id ? Number(assignment.teacher_user_id) : adminUser.id;
-      } catch {
-        teacherUserId = adminUser.id;
-      }
-    }
+    const teacherUserId =
+      dto.teacher_user_id ?? (await this.assignedTeacher(schoolId, dto.section_id, dto.subject_id)) ?? adminUser.id;
 
     const targetStatus = dto.status === 'draft' ? 'draft' : 'approved';
 
@@ -522,14 +557,19 @@ export class QuizzesService {
     return new Map(rows.map((row) => [Number(row.quiz_id), Number(row.count)]));
   }
 
-  async getAdminQuiz(schoolId: number, id: number) {
+  async getAdminQuiz(schoolId: number, id: number, viewer?: AuthUser) {
     const quiz = await this.quizzes.findOne({
       where: { id, school_id: schoolId },
       relations: ['questions', 'subject', 'section', 'section.school_class', 'teacher', 'approved_by'],
       order: { questions: { sequence: 'ASC' } },
     });
     if (!quiz) throw AppException.notFound('Quiz not found', 'QUIZ_NOT_FOUND');
-    return presentAdminQuiz(quiz, undefined, (await this.attemptCounts([quiz.id])).get(quiz.id) ?? 0);
+    const presented = presentAdminQuiz(quiz, undefined, (await this.attemptCounts([quiz.id])).get(quiz.id) ?? 0);
+    if (!hidesAnswerKey(quiz, viewer)) return presented;
+    return {
+      ...presented,
+      questions: presented.questions?.map((question) => ({ ...question, correct_option: null, explanation: null })),
+    };
   }
 
   async adminDelete(schoolId: number, id: number): Promise<{ deleted: true; attempts: number }> {
@@ -648,8 +688,9 @@ export class QuizzesService {
       `SELECT DISTINCT g.user_id, sg.student_id FROM guardians g
        JOIN student_guardians sg ON sg.guardian_id = g.id
        JOIN student_enrollments se ON se.student_id = sg.student_id
-       WHERE se.section_id = $1 AND se.academic_year_id = $2 AND g.user_id IS NOT NULL`,
-      [quiz.section_id, quiz.academic_year_id],
+       WHERE se.section_id = $1 AND se.academic_year_id = $2 AND g.school_id = $3
+         AND g.user_id IS NOT NULL AND g.deleted_at IS NULL`,
+      [quiz.section_id, quiz.academic_year_id, schoolId],
     );
     if (!rows.length) return;
     const studentIds = [...new Set(rows.map((r) => Number(r.student_id)))];
@@ -1040,7 +1081,7 @@ export class QuizzesService {
     return Number(row.school_id);
   }
 
-  async getQuizAnalytics(schoolId: number, quizId: number) {
+  async getQuizAnalytics(schoolId: number, quizId: number, viewer?: AuthUser) {
     const quiz = await this.quizzes.findOne({
       where: { id: quizId, school_id: schoolId },
       relations: ['questions', 'subject', 'section', 'section.school_class'],
@@ -1121,6 +1162,7 @@ export class QuizzesService {
     const passRate =
       quiz.pass_marks === null ? null : completedCount > 0 ? Math.round((passCount / completedCount) * 100) : 0;
 
+    const answerKeyHidden = hidesAnswerKey(quiz, viewer);
     const questionStats = (quiz.questions ?? []).map((q) => {
       const qAnswers = answers.filter((a) => a.question_id === q.id);
       const correctCount = qAnswers.filter((a) => a.is_correct).length;
@@ -1132,7 +1174,7 @@ export class QuizzesService {
         sequence: q.sequence,
         question_text: q.question_text,
         marks: Number(q.marks),
-        correct_option: q.correct_option,
+        correct_option: answerKeyHidden ? null : q.correct_option,
         total_answers: totalAnswers,
         total_attempts: totalAnswers,
         correct_count: correctCount,
@@ -1156,7 +1198,6 @@ export class QuizzesService {
       pass_percentage: passRate,
       question_stats: questionStats,
 
-      // Nested metadata for any consumers
       quiz: {
         id: quiz.id,
         title: quiz.title,
@@ -1196,6 +1237,11 @@ function isManager(user: AuthUser): boolean {
     user.roles.includes(ROLES.PRINCIPAL) ||
     user.permissions.includes(PERMISSIONS.EXAMS_MANAGE)
   );
+}
+
+function hidesAnswerKey(quiz: OnlineQuiz, viewer?: AuthUser): boolean {
+  if (!viewer || isManager(viewer) || Number(quiz.teacher_user_id) === viewer.id) return false;
+  return new Date(quiz.end_at).getTime() > Date.now();
 }
 
 function mustTeachClass(actor?: AuthUser): boolean {

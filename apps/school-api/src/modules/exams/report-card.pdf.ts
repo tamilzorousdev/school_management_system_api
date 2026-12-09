@@ -381,7 +381,7 @@ function marksTable(doc: Pdf, card: ReportCardDto, layout: Layout): number {
       .lineWidth(0.8)
       .strokeColor('#000000')
       .stroke();
-    const textWidth = align === 'left' ? w - 12 : w - 4;
+    const textWidth = Math.max(0, align === 'left' ? w - 12 : w - 4);
     doc.font('Helvetica-Bold').fontSize(isMultiExam ? 7.5 : 8);
     const textHeight = Math.min(doc.heightOfString(title, { width: textWidth }), headHeight - 4);
     doc
@@ -437,7 +437,7 @@ function marksTable(doc: Pdf, card: ReportCardDto, layout: Layout): number {
     const remark = getSubjectRemark(card, subj.grade, subj.passed);
 
     let rowX = left;
-    const drawRowCell = (w: number, val: string, align: 'center' | 'left' = 'center') => {
+    const drawRowCell = (w: number, val: string, align: 'center' | 'left' = 'center', size = 8) => {
       doc
         .moveTo(rowX + w, curY)
         .lineTo(rowX + w, curY + rowHeight)
@@ -446,10 +446,10 @@ function marksTable(doc: Pdf, card: ReportCardDto, layout: Layout): number {
         .stroke();
       doc
         .font('Helvetica')
-        .fontSize(8)
+        .fontSize(size)
         .fillColor('#111827')
         .text(val, align === 'left' ? rowX + 6 : rowX, curY + 4, {
-          width: align === 'left' ? w - 12 : w,
+          width: Math.max(0, align === 'left' ? w - 12 : w),
           align,
           lineBreak: false,
           ellipsis: true,
@@ -463,7 +463,7 @@ function marksTable(doc: Pdf, card: ReportCardDto, layout: Layout): number {
     if (isMultiExam) {
       subj.cells.forEach((cell) => {
         const text = cell?.is_absent ? 'AB' : cell != null && cell.marks !== null ? formatMarks(cell.marks) : '—';
-        drawRowCell(examColWidth, text);
+        drawRowCell(examColWidth, text, 'center', examCellFontSize(examColWidth));
       });
     }
 
@@ -861,8 +861,14 @@ function signatures(doc: Pdf, data: ReportCardPdfData, layout: Layout, contentBo
   });
 }
 
+const FIXED_COLUMNS_WIDTH = 20 + 52 + 58 + 42 + 66;
+const MIN_SUBJECT_WIDTH = 110;
+
 export function examColumnWidth(tableWidth: number, exams: number): number {
   if (exams <= 1) return 0;
-  const fixed = 20 + 52 + 58 + 42 + 66 + 110;
-  return Math.max(38, Math.min(62, (tableWidth - fixed) / exams));
+  return Math.min(62, (tableWidth - FIXED_COLUMNS_WIDTH - MIN_SUBJECT_WIDTH) / exams);
+}
+
+export function examCellFontSize(columnWidth: number): number {
+  return columnWidth >= 30 ? 8 : 6;
 }

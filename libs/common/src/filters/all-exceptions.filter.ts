@@ -25,6 +25,9 @@ interface PgError {
   column?: string;
 }
 
+const isPipeValidation = (status: number, message: string): boolean =>
+  status === HttpStatus.BAD_REQUEST && message.startsWith('Validation failed (');
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -71,10 +74,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const body = exception.getResponse();
     if (typeof body === 'string') return { status, message: body };
     const { message, code, errors } = body as { message?: unknown; code?: unknown; errors?: unknown };
+    const text = Array.isArray(message)
+      ? String(message[0])
+      : typeof message === 'string'
+        ? message
+        : exception.message;
     return {
       status,
-      message: Array.isArray(message) ? String(message[0]) : typeof message === 'string' ? message : exception.message,
-      code: typeof code === 'string' ? code : undefined,
+      message: text,
+      code: typeof code === 'string' ? code : isPipeValidation(status, text) ? 'VALIDATION_FAILED' : undefined,
       errors: Array.isArray(errors) ? (errors as FieldError[]) : undefined,
     };
   }

@@ -376,6 +376,9 @@ export class AttendanceService {
   }
 
   async bulkMark(schoolId: number, dto: BulkSectionMarkDto, actor: AuthUser): Promise<BulkSectionResultDto> {
+    if (dto.date > todayIn(this.app.timeZone)) {
+      throw AppException.badRequest('Attendance cannot be taken for a future date', 'FUTURE_DATE');
+    }
     const slot = await this.slotFor(schoolId, dto);
     const { board, allSections } = await this.boardData(schoolId, dto.date, slot);
     if (!board.working_day) {
@@ -385,7 +388,7 @@ export class AttendanceService {
       );
     }
     const plan = bulkPlan(allSections, dto.section_ids, dto.overwrite);
-    if (!plan.targets.length && !plan.skipped.length) {
+    if (!plan.targets.length && (!plan.skipped.length || !dto.section_ids?.length)) {
       throw AppException.badRequest('Every section is already marked for this session', 'NOTHING_TO_MARK');
     }
     let marked = 0;
@@ -596,6 +599,11 @@ export class AttendanceService {
 
   async monthly(schoolId: number, studentId: number, month: string): Promise<MonthlyAttendanceDto> {
     const manager = this.dataSource.manager;
+    const [student] = await manager.query(
+      `SELECT id FROM students WHERE id = $1 AND school_id = $2 AND deleted_at IS NULL`,
+      [studentId, schoolId],
+    );
+    if (!student) throw AppException.notFound('Student not found', 'STUDENT_NOT_FOUND');
     const today = todayIn(this.app.timeZone);
     const range = monthRange(month);
     const to = range.to < today ? range.to : today;
