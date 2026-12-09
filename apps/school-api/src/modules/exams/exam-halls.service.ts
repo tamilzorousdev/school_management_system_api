@@ -12,6 +12,26 @@ import {
 import { ExamHall } from './entities/exam-hall.entity';
 import { GradingScale } from './entities/grading-scale.entity';
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatExamDate(value?: string | Date | null): string {
+  if (!value) return 'TBA';
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return 'TBA';
+    return `${String(value.getDate()).padStart(2, '0')} ${SHORT_MONTHS[value.getMonth()]} ${value.getFullYear()}`;
+  }
+  const isoMatch = String(value)
+    .trim()
+    .match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const monthIdx = Number(isoMatch[2]) - 1;
+    return `${isoMatch[3]} ${SHORT_MONTHS[monthIdx] ?? isoMatch[2]} ${isoMatch[1]}`;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  return `${String(parsed.getDate()).padStart(2, '0')} ${SHORT_MONTHS[parsed.getMonth()]} ${parsed.getFullYear()}`;
+}
+
 @Injectable()
 export class ExamHallsService {
   constructor(private readonly dataSource: DataSource) {}
@@ -620,7 +640,7 @@ export class ExamHallsService {
           paper: {
             subject_name: string;
             subject_code?: string | null;
-            exam_date?: string | null;
+            exam_date?: string | Date | null;
             max_marks: number;
             pass_marks: number;
           },
@@ -632,12 +652,12 @@ export class ExamHallsService {
             .font('Helvetica-Bold')
             .fontSize(8.5)
             .fillColor('#111827')
-            .text(paper.subject_name, 60, curY + 4);
+            .text(paper.subject_name, 60, curY + 4, { width: 150, ellipsis: true, lineBreak: false });
           doc.font('Helvetica').fontSize(8.5).fillColor('#374151');
-          doc.text(paper.subject_code ?? '—', 220, curY + 4);
-          doc.text(paper.exam_date ?? 'TBA', 300, curY + 4);
-          doc.text(String(paper.max_marks), 400, curY + 4);
-          doc.text(String(paper.pass_marks), 470, curY + 4);
+          doc.text(paper.subject_code ?? '—', 220, curY + 4, { width: 70, ellipsis: true, lineBreak: false });
+          doc.text(formatExamDate(paper.exam_date), 300, curY + 4, { width: 90, lineBreak: false });
+          doc.text(String(paper.max_marks), 400, curY + 4, { width: 60, lineBreak: false });
+          doc.text(String(paper.pass_marks), 470, curY + 4, { width: 65, lineBreak: false });
           curY += 18;
         },
       );
