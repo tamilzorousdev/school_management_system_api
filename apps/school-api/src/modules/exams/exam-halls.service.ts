@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { AppException } from '@app/common';
+import { AppException, FieldError } from '@app/common';
 import { createPdf, renderPdf } from '../student-lifecycle/pdf/pdf-kit';
 import {
   AssignInvigilatorDto,
@@ -10,7 +10,8 @@ import {
   UpdateExamHallDto,
 } from './dto/halls.dto';
 import { ExamHall } from './entities/exam-hall.entity';
-import { GradingScale } from './entities/grading-scale.entity';
+import { GradingScale, GradingTier } from './entities/grading-scale.entity';
+import { boardScaleFor, sortScaleTiers } from './exam-results';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -696,13 +697,65 @@ export class ExamHallsService {
   }
 
   async listGradingScales(schoolId: number): Promise<GradingScale[]> {
-    return this.dataSource.query(
+    const rows: GradingScale[] = await this.dataSource.query(
       `SELECT * FROM grading_scales WHERE school_id = $1 AND deleted_at IS NULL ORDER BY is_default DESC, name ASC`,
       [schoolId],
     );
+    return rows.map((row) => ({
+      ...row,
+      tiers: Array.isArray(row.tiers) ? sortScaleTiers(row.tiers) : [],
+    }));
+  }
+
+  async activeGradingScale(schoolId: number): Promise<{
+    source: 'custom' | 'board';
+    scale_id: number | null;
+    board: string;
+    name: string;
+    tiers: GradingTier[];
+  }> {
+    const [custom] = await this.dataSource.query(
+      `SELECT id, board, name, tiers FROM grading_scales
+       WHERE school_id = $1 AND is_default = true AND deleted_at IS NULL LIMIT 1`,
+      [schoolId],
+    );
+    if (custom?.tiers && Array.isArray(custom.tiers) && custom.tiers.length) {
+      return {
+        source: 'custom',
+        scale_id: Number(custom.id),
+        board: custom.board,
+        name: custom.name,
+        tiers: sortScaleTiers(custom.tiers),
+      };
+    }
+    const [school] = await this.dataSource.query(`SELECT board FROM schools WHERE id = $1`, [schoolId]);
+    const def = boardScaleFor(school?.board);
+    return {
+      source: 'board',
+      scale_id: null,
+      board: def.board,
+      name: def.name,
+      tiers: def.scale.map((step) => ({
+        grade: step.grade,
+        min_percentage: step.min,
+        max_percentage: step.max ?? 100,
+        grade_point: step.grade_point,
+        description: step.description,
+      })),
+    };
   }
 
   async saveGradingScale(schoolId: number, dto: SaveGradingScaleDto): Promise<GradingScale> {
+    const errors: FieldError[] = [];
+    dto.tiers.forEach((tier, index) => {
+      if (Number(tier.min_percentage) > Number(tier.max_percentage)) {
+        errors.push({ field: `tiers.${index}.max_percentage`, message: 'Max % cannot be lower than Min %' });
+      }
+    });
+    if (errors.length) throw AppException.validation(errors);
+
+    const sortedTiers = sortScaleTiers(dto.tiers);
+
     if (dto.is_default) {
       await this.dataSource.query(`UPDATE grading_scales SET is_default = false WHERE school_id = $1`, [schoolId]);
     }
@@ -718,7 +771,7 @@ export class ExamHallsService {
          SET board = $1, tiers = $2, is_default = $3, updated_at = NOW()
          WHERE id = $4 AND school_id = $5
          RETURNING *`,
-        [dto.board, JSON.stringify(dto.tiers), dto.is_default ?? false, existing.id, schoolId],
+        [dto.board, JSON.stringify(sortedTiers), dto.is_default ?? false, existing.id, schoolId],
       );
       return Array.isArray(result) ? result[0] : result;
     }
@@ -727,7 +780,7 @@ export class ExamHallsService {
       `INSERT INTO grading_scales (school_id, board, name, is_default, tiers)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [schoolId, dto.board, dto.name.trim(), dto.is_default ?? false, JSON.stringify(dto.tiers)],
+      [schoolId, dto.board, dto.name.trim(), dto.is_default ?? false, JSON.stringify(sortedTiers)],
     );
     return created;
   }

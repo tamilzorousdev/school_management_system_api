@@ -157,7 +157,7 @@ export class DashboardDto {
   @ApiProperty({ example: '2026-11-04', description: 'Today in the school time zone' })
   date: string;
 
-  @ApiProperty({ type: DashboardStudentsDto, nullable: true, description: 'null without students.view' })
+  @ApiProperty({ type: DashboardStudentsDto, nullable: true, description: 'null without students.view or with no current year' })
   students: DashboardStudentsDto | null;
 
   @ApiProperty({ type: DashboardStaffDto, nullable: true, description: 'null without staff.view' })
