@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, HttpStatus, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpStatus, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelope, ApiErrors, AuthUser, CurrentUser, RequirePermissions, ResponseMessage } from '@app/common';
+import { SCHOOL_HEADER } from '../../shared/school-context';
 import { PERMISSIONS } from '../access/access.catalog';
 import { CreateUserDto, UpdateUserDto, UserQueryDto } from './dto/user-input.dto';
 import { UserInsightsDto, UserListRowDto, UserProfileDto } from './dto/user-response.dto';
@@ -49,8 +50,12 @@ export class AdminUsersController {
   @ApiOperation({ summary: 'Create a user and assign roles' })
   @ApiEnvelope(UserProfileDto, { status: HttpStatus.CREATED, message: 'User created' })
   @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.CONFLICT)
-  create(@Body() dto: CreateUserDto, @CurrentUser() actor: AuthUser) {
-    return this.users.create(dto, actor);
+  create(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() actor: AuthUser,
+    @Headers(SCHOOL_HEADER) schoolHeader?: string,
+  ) {
+    return this.users.create(dto, actor, schoolHeader);
   }
 
   @Patch(':id')
@@ -61,8 +66,13 @@ export class AdminUsersController {
   })
   @ApiEnvelope(UserProfileDto, { message: 'User updated' })
   @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateUserDto, @CurrentUser() actor: AuthUser) {
-    return this.users.update(id, dto, actor);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() actor: AuthUser,
+    @Headers(SCHOOL_HEADER) schoolHeader?: string,
+  ) {
+    return this.users.update(id, dto, actor, schoolHeader);
   }
 
   @Delete(':id')

@@ -150,6 +150,100 @@ describe('exams and report card fixes', () => {
     expect(saved).toEqual(scale);
   });
 
+  it('sorts ascending tiers descending on save and rejects min_percentage above max_percentage', async () => {
+    const queries: { sql: string; params?: unknown[] }[] = [];
+    const dataSource = {
+      query: jest.fn().mockImplementation((sql: string, params?: unknown[]) => {
+        queries.push({ sql, params });
+        if (sql.includes('INSERT INTO grading_scales')) {
+          return Promise.resolve([
+            {
+              id: 2,
+              school_id: 1,
+              board: 'CUSTOM',
+              name: 'Custom Scale',
+              is_default: true,
+              tiers: JSON.parse(String(params?.[4])),
+            },
+          ]);
+        }
+        return Promise.resolve([]);
+      }),
+    } as unknown as DataSource;
+    const service = new ExamHallsService(dataSource);
+
+    await expect(
+      service.saveGradingScale(1, {
+        name: 'Bad Range',
+        board: 'CUSTOM',
+        tiers: [{ grade: 'A', min_percentage: 90, max_percentage: 80 }],
+      }),
+    ).rejects.toThrow();
+
+    const saved = await service.saveGradingScale(1, {
+      name: 'Custom Scale',
+      board: 'CUSTOM',
+      is_default: true,
+      tiers: [
+        { grade: 'E', min_percentage: 0, max_percentage: 34, grade_point: 0 },
+        { grade: 'A1', min_percentage: 91, max_percentage: 100, grade_point: 10 },
+      ],
+    });
+    expect(saved.tiers.map((tier) => tier.grade)).toEqual(['A1', 'E']);
+  });
+
+  it('resolves activeGradingScale from custom default or board fallback and preserves 0 grade point', async () => {
+    const customDs = {
+      query: jest.fn().mockResolvedValueOnce([
+        {
+          id: 9,
+          board: 'CUSTOM',
+          name: 'Edited',
+          tiers: [
+            { grade: 'E', min_percentage: 0, max_percentage: 34, grade_point: 0 },
+            { grade: 'A', min_percentage: 91, max_percentage: 100, grade_point: 10 },
+          ],
+        },
+      ]),
+    } as unknown as DataSource;
+    const halls = new ExamHallsService(customDs);
+    const activeCustom = await halls.activeGradingScale(1);
+    expect(activeCustom.source).toBe('custom');
+    expect(activeCustom.tiers.map((t) => t.grade)).toEqual(['A', 'E']);
+
+    const boardDs = {
+      query: jest
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ board: 'STATE' }]),
+    } as unknown as DataSource;
+    const activeBoard = await new ExamHallsService(boardDs).activeGradingScale(2);
+    expect(activeBoard.source).toBe('board');
+    expect(activeBoard.board).toBe('STATE');
+    expect(activeBoard.tiers[0]?.grade).toBe('A+');
+
+    const examsSvc = new ExamsService(
+      {} as Repository<Exam>,
+      {} as Repository<ExamSubject>,
+      {} as AcademicYearsService,
+      {} as AssignmentsService,
+      {} as NotificationsService,
+      {
+        query: jest.fn().mockResolvedValueOnce([
+          {
+            tiers: [
+              { grade: 'E', min_percentage: 0, max_percentage: 34, grade_point: 0 },
+              { grade: 'A', min_percentage: 91, max_percentage: 100, grade_point: 10 },
+            ],
+          },
+        ]),
+      } as unknown as DataSource,
+    );
+    const resolved = await examsSvc.gradingScaleFor(1);
+    expect(resolved.map((step) => step.grade)).toEqual(['A', 'E']);
+    expect(resolved[1]?.grade_point).toBe(0);
+  });
+
   it('maps Postgres 23505 on concurrent exam create to 409 EXAM_EXISTS', async () => {
     const qb = {
       where: jest.fn().mockReturnThis(),

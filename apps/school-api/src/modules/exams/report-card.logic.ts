@@ -1,4 +1,4 @@
-import { GRADE_SCALE, gradeFor, percentOf, ResultStatus, ScaleStep } from './exam-results';
+import { GRADE_SCALE, gradeFor, percentOf, ResultStatus, ScaleStep, sortScale } from './exam-results';
 
 export interface CardSubjectScore {
   subject_id: number;
@@ -271,7 +271,7 @@ export function attendanceSummary(counts: AttendanceCount[]): AttendanceSummary 
 export function gradeScale(
   scale: ScaleStep[] = GRADE_SCALE,
 ): { grade: string; min: number; max: number; description: string | null }[] {
-  const steps = [...scale].sort((a, b) => b.min - a.min);
+  const steps = sortScale(scale);
   return steps.map((step, index) => ({
     grade: step.grade,
     min: step.min,
