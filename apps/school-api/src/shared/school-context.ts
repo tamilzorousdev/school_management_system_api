@@ -5,12 +5,17 @@ import { ROLES } from '../modules/access/access.catalog';
 
 export const SCHOOL_HEADER = 'x-school-id';
 
+export function parseSchoolHeader(value?: string): number | null {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 export function resolveSchoolId(request: AuthenticatedRequest): number {
   const user = request.user;
   if (user?.school_id) return user.school_id;
   if (user?.roles.includes(ROLES.SUPER_ADMIN)) {
-    const id = Number(request.header(SCHOOL_HEADER));
-    if (Number.isInteger(id) && id > 0) return id;
+    const id = parseSchoolHeader(request.header(SCHOOL_HEADER));
+    if (id) return id;
   }
   throw AppException.badRequest('Choose a school first', 'SCHOOL_REQUIRED');
 }

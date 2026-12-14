@@ -117,4 +117,67 @@ describe('attendance period null handling and bulk skip reasons', () => {
       { id: 10, name: '6 - A', reason: 'Already marked' },
     ]);
   });
+
+  it('includes manually marked OD students in board on_duty and absent_students on marked sections', async () => {
+    const manager = {
+      findOneBy: jest.fn().mockResolvedValue({ id: 1, school_id: 1, is_current: true }),
+      query: jest.fn().mockImplementation((sql: string) => {
+        if (sql.includes('FROM holidays')) return Promise.resolve([]);
+        if (sql.includes('FROM school_settings')) return Promise.resolve([{ attendance_grace_minutes: 15 }]);
+        if (sql.includes('FROM sports_on_duty')) return Promise.resolve([]);
+        if (sql.includes('FROM sections sec')) {
+          return Promise.resolve([
+            {
+              section_id: 10,
+              class_id: 1,
+              class_name: '7',
+              section_name: 'A',
+              class_teacher: 'Prakash Kumar',
+              class_teacher_id: 5,
+              total: '2',
+              statuses: ['od', 'absent'],
+              absent_students: [{ student_id: 202, full_name: 'Suresh K' }],
+              od_students: [
+                {
+                  student_id: 201,
+                  first_name: 'Sanjai',
+                  last_name: 'A',
+                  admission_no: 'ADM-1',
+                  remarks: 'Science expo',
+                },
+              ],
+              taken_by: 'Admin',
+              taken_at: new Date('2026-12-10T10:00:00Z'),
+              morning_marked: true,
+              afternoon_marked: false,
+            },
+          ]);
+        }
+        return Promise.resolve([]);
+      }),
+    };
+    const dataSource = { manager, query: manager.query } as unknown as DataSource;
+    const service = new AttendanceService(
+      dataSource,
+      { notify: jest.fn() } as unknown as NotificationsService,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+    jest.spyOn(service, 'modeOf').mockResolvedValue({ mode: 'session', teaching: 8 });
+
+    const board = await service.board(1, '2026-12-10', { session: 'morning', period: 1 });
+    expect(board.summary.od).toBe(1);
+    expect(board.on_duty).toEqual([
+      {
+        student_id: 201,
+        name: 'Sanjai A',
+        admission_no: 'ADM-1',
+        section_id: 10,
+        section: '7 - A',
+        title: 'Science expo',
+        sport_name: 'Attendance',
+        session: 'morning',
+      },
+    ]);
+    expect(board.sections[0].absent_students).toEqual([{ student_id: 202, full_name: 'Suresh K' }]);
+  });
 });

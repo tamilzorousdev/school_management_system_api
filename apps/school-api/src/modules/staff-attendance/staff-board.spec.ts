@@ -1,5 +1,5 @@
 import { BoardStatus } from './dto/staff-attendance.dto';
-import { filterBoard, pageOf } from './staff-board.logic';
+import { filterBoard, pageOf, sortBoard } from './staff-board.logic';
 
 const row = (
   user_id: number,
@@ -56,5 +56,26 @@ describe('staff board pages', () => {
 
   it('has one empty page for no rows', () => {
     expect(pageOf([], 1, 20)).toEqual({ items: [], page: 1, limit: 20, total_pages: 1, has_next: false });
+  });
+});
+
+describe('staff board sort', () => {
+  it('sorts by name ascending or descending when sort=name is requested', () => {
+    const asc = sortBoard([rows[5], rows[0]], 'name', 'asc');
+    expect(asc.map((item) => item.name)).toEqual(['Anitha Ramasamy', 'Farook Ali']);
+    const desc = sortBoard(rows, 'name', 'desc');
+    expect(desc.map((item) => item.name)).toEqual([
+      'Farook Ali',
+      'Ezhil Arasu',
+      'Divya Bharathi',
+      'Bhuvaneswari Kumar',
+      'Arun Prakash',
+      'Anitha Ramasamy',
+    ]);
+  });
+
+  it('keeps input order when sort is omitted', () => {
+    const reversed = [...rows].reverse();
+    expect(sortBoard(reversed)).toEqual(reversed);
   });
 });

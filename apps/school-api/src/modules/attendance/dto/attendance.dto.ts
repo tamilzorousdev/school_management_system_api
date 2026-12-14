@@ -404,6 +404,14 @@ export class RosterDto {
   students: RosterStudentDto[];
 }
 
+export class BoardAbsentStudentDto {
+  @ApiProperty({ example: 12 })
+  student_id: number;
+
+  @ApiProperty({ example: 'Kavin Narayanan' })
+  full_name: string;
+}
+
 export class BoardSectionDto extends AttendanceSummaryDto {
   @ApiProperty({ example: 12 })
   section_id: number;
@@ -445,6 +453,9 @@ export class BoardSectionDto extends AttendanceSummaryDto {
     description: 'Name of a holiday for this class only (attendance is not expected)',
   })
   holiday: string | null;
+
+  @ApiPropertyOptional({ type: [BoardAbsentStudentDto] })
+  absent_students?: BoardAbsentStudentDto[];
 }
 
 export class BoardOnDutyDto {

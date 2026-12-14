@@ -1,5 +1,17 @@
+import { DataSource } from 'typeorm';
+import { AppException, AuthUser } from '@app/common';
+import { AppConfig } from '../../config/configuration';
 import { PERMISSIONS } from '../access/access.catalog';
+import { AttendanceService } from '../attendance/attendance.service';
+import { FeesService } from '../fees/fees.service';
+import { TelematicsClient } from '../fleet/telematics.client';
+import { StaffAttendanceService } from '../staff-attendance/staff-attendance.service';
+import { StaffService } from '../staff/staff.service';
+import { AdmissionsService } from '../students/admissions.service';
+import { StudentsService } from '../students/students.service';
+import { FleetAlertsService } from '../tracking/fleet-alerts.service';
 import { busCounts, staffToday, studentsToday, visibleSections, whenAllowed } from './dashboard.logic';
+import { DashboardService } from './dashboard.service';
 
 describe('visibleSections', () => {
   it('shows a section only with its permission', () => {
@@ -91,5 +103,48 @@ describe('busCounts', () => {
       moving: null,
       offline: null,
     });
+  });
+});
+
+describe('DashboardService.overview', () => {
+  it('returns students as null when school has no current academic year (NO_CURRENT_YEAR)', async () => {
+    const dashboard = new DashboardService(
+      {
+        insights: jest.fn().mockRejectedValue(AppException.badRequest('Set year', 'NO_CURRENT_YEAR')),
+      } as unknown as StudentsService,
+      { insights: jest.fn().mockResolvedValue({ applied: 0, approved: 0 }) } as unknown as AdmissionsService,
+      {} as StaffService,
+      {} as AttendanceService,
+      {} as StaffAttendanceService,
+      {} as FeesService,
+      {} as FleetAlertsService,
+      {} as TelematicsClient,
+      {} as DataSource,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+
+    const out = await dashboard.overview(1, { permissions: [PERMISSIONS.STUDENTS_VIEW] } as AuthUser);
+    expect(out.students).toBeNull();
+  });
+
+  it('rethrows non-NO_CURRENT_YEAR exceptions from student insights', async () => {
+    const dashboard = new DashboardService(
+      {
+        insights: jest.fn().mockRejectedValue(AppException.badRequest('Other error', 'OTHER_ERROR')),
+      } as unknown as StudentsService,
+      { insights: jest.fn().mockResolvedValue({ applied: 0, approved: 0 }) } as unknown as AdmissionsService,
+      {} as StaffService,
+      {} as AttendanceService,
+      {} as StaffAttendanceService,
+      {} as FeesService,
+      {} as FleetAlertsService,
+      {} as TelematicsClient,
+      {} as DataSource,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+
+    await expect(dashboard.overview(1, { permissions: [PERMISSIONS.STUDENTS_VIEW] } as AuthUser)).rejects.toThrow(
+      'Other error',
+    );
   });
 });

@@ -1,9 +1,11 @@
 import {
+  boardScaleFor,
   competitionRanks,
   gradeFor,
   GRADE_SCALE,
   percentOf,
   scoreStudent,
+  sortScale,
   SubjectScore,
   subjectPassed,
   validateMarks,
@@ -41,6 +43,23 @@ describe('exam results', () => {
       const mins = GRADE_SCALE.map((step) => step.min);
       expect([...mins].sort((a, b) => b - a)).toEqual(mins);
       expect(mins[mins.length - 1]).toBe(0);
+    });
+
+    it('sorts ascending or unordered tiers before matching decimals and boundaries', () => {
+      const ascending = [...GRADE_SCALE].reverse();
+      expect(gradeFor(95, ascending)).toBe('A1');
+      expect(gradeFor(90.4, ascending)).toBe('A2');
+      expect(gradeFor(80.5, ascending)).toBe('B1');
+      expect(gradeFor(50.4, ascending)).toBe('C2');
+      expect(gradeFor(20, ascending)).toBe('E');
+      expect(sortScale(ascending).map((step) => step.grade)).toEqual(GRADE_SCALE.map((step) => step.grade));
+    });
+
+    it('resolves board scales cleanly for STATE, ICSE, and fallback CBSE', () => {
+      expect(boardScaleFor('state').board).toBe('STATE');
+      expect(boardScaleFor('ICSE').board).toBe('ICSE');
+      expect(boardScaleFor('other').board).toBe('CBSE');
+      expect(boardScaleFor(null).board).toBe('CBSE');
     });
   });
 

@@ -38,6 +38,32 @@ export const ICSE_SCALE: ScaleStep[] = [
 
 export const GRADE_SCALE = CBSE_SCALE;
 
+export function sortScale(scale: ScaleStep[]): ScaleStep[] {
+  return [...scale].sort((a, b) => b.min - a.min || (b.max ?? b.min) - (a.max ?? a.min));
+}
+
+export function sortScaleTiers<T extends { min_percentage: number; max_percentage: number }>(tiers: T[]): T[] {
+  return [...tiers].sort(
+    (a, b) =>
+      Number(b.min_percentage) - Number(a.min_percentage) || Number(b.max_percentage) - Number(a.max_percentage),
+  );
+}
+
+export function boardScaleFor(board?: string | null): {
+  board: 'CBSE' | 'STATE' | 'ICSE';
+  name: string;
+  scale: ScaleStep[];
+} {
+  const normalized = (board ?? '').trim().toUpperCase();
+  if (normalized === 'STATE') {
+    return { board: 'STATE', name: 'State Board Standard Scale', scale: STATE_SCALE };
+  }
+  if (normalized === 'ICSE') {
+    return { board: 'ICSE', name: 'ICSE 8-Point Scale', scale: ICSE_SCALE };
+  }
+  return { board: 'CBSE', name: 'CBSE Standard 8-Tier Scale', scale: CBSE_SCALE };
+}
+
 export type ResultStatus = 'pass' | 'fail' | 'incomplete';
 
 export interface SubjectScore {
@@ -74,7 +100,7 @@ export function percentOf(total: number, maxTotal: number): number {
 }
 
 export function gradeFor(percent: number, scale?: ScaleStep[]): string {
-  const active = scale && scale.length ? scale : GRADE_SCALE;
+  const active = sortScale(scale && scale.length ? scale : GRADE_SCALE);
   return (active.find((step) => percent >= step.min) ?? active[active.length - 1]).grade;
 }
 

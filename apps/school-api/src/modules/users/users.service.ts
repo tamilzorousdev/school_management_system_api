@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, QueryFailedError, Repository, SelectQueryBuilder } from 'typeorm';
 import { AppException, AuthUser, listQuery, Paginated } from '@app/common';
+import { parseSchoolHeader } from '../../shared/school-context';
 import { ROLES } from '../access/access.catalog';
 import { AccessService } from '../access/access.service';
 import { APP_SECTIONS, AppSection } from '../access/entities/role.entity';
@@ -117,13 +118,21 @@ export class UsersService {
     return this.profile(id);
   }
 
-  async create(dto: CreateUserDto, actor: AuthUser): Promise<UserProfileDto> {
+  async create(dto: CreateUserDto, actor: AuthUser, schoolHeader?: string): Promise<UserProfileDto> {
     const isSuper = actor.roles.includes(ROLES.SUPER_ADMIN);
     if (dto.school_id && !isSuper)
       throw AppException.forbidden('Only a super admin can create users in another school');
-    const schoolId = isSuper ? (dto.school_id ?? actor.school_id) : actor.school_id;
     await this.assertMobileFree(dto.mobile);
     const roles = await this.access.resolveRoles(dto.role_codes, actor.roles);
+    const isTargetSuper = roles.some((role) => role.code === ROLES.SUPER_ADMIN);
+    const schoolId = isTargetSuper
+      ? null
+      : isSuper
+        ? (dto.school_id ?? parseSchoolHeader(schoolHeader) ?? actor.school_id)
+        : actor.school_id;
+    if (!isTargetSuper && !schoolId) {
+      throw AppException.badRequest('Choose a school first', 'SCHOOL_REQUIRED');
+    }
 
     const id = await this.dataSource
       .transaction(async (manager) => {
@@ -147,7 +156,7 @@ export class UsersService {
     return this.profile(id);
   }
 
-  async update(id: number, dto: UpdateUserDto, actor: AuthUser): Promise<UserProfileDto> {
+  async update(id: number, dto: UpdateUserDto, actor: AuthUser, schoolHeader?: string): Promise<UserProfileDto> {
     const user = await this.findScoped(id, actor);
     if (dto.mobile && dto.mobile !== user.mobile) await this.assertMobileFree(dto.mobile);
     if (id === actor.id && dto.status === 'inactive')
@@ -156,10 +165,23 @@ export class UsersService {
     if (roles && id === actor.id && !roles.some((role) => role.app === 'admin')) {
       throw AppException.badRequest('You cannot remove your own admin access');
     }
+    const isSuper = actor.roles.includes(ROLES.SUPER_ADMIN);
+    let repairedSchoolId: number | null = null;
+    if (isSuper && user.school_id === null) {
+      const targetRoles = roles
+        ? roles.map((role) => role.code)
+        : ((await this.access.load(id))?.roles.map((role) => role.code) ?? []);
+      if (!targetRoles.includes(ROLES.SUPER_ADMIN)) {
+        repairedSchoolId = parseSchoolHeader(schoolHeader);
+      }
+    }
 
     await this.dataSource
       .transaction(async (manager) => {
-        const fields = Object.fromEntries(Object.entries(dto).filter(([key]) => key !== 'role_codes'));
+        const fields: Record<string, unknown> = Object.fromEntries(
+          Object.entries(dto).filter(([key]) => key !== 'role_codes'),
+        );
+        if (repairedSchoolId !== null) fields.school_id = repairedSchoolId;
         if (Object.keys(fields).length) await manager.update(User, id, fields);
         if (roles) {
           await manager.delete(UserRole, { user_id: id });

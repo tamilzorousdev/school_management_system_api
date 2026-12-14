@@ -39,13 +39,12 @@ import { ExamMark } from './entities/exam-mark.entity';
 import { DEFAULT_MAX_MARKS, DEFAULT_PASS_MARKS, ExamSubject } from './entities/exam-subject.entity';
 import { Exam } from './entities/exam.entity';
 import {
+  boardScaleFor,
   calculatePercentiles,
-  CBSE_SCALE,
   competitionRanks,
-  ICSE_SCALE,
   ScaleStep,
   scoreStudent,
-  STATE_SCALE,
+  sortScale,
   SubjectScore,
   subjectPassed,
   validateMarks,
@@ -782,27 +781,26 @@ export class ExamsService {
       [schoolId],
     );
     if (custom?.tiers && Array.isArray(custom.tiers) && custom.tiers.length) {
-      return custom.tiers.map(
-        (t: {
-          grade: string;
-          min_percentage: number;
-          max_percentage: number;
-          grade_point?: number;
-          description?: string;
-        }) => ({
-          grade: t.grade,
-          min: Number(t.min_percentage),
-          max: Number(t.max_percentage),
-          grade_point: t.grade_point ? Number(t.grade_point) : undefined,
-          description: t.description,
-        }),
+      return sortScale(
+        custom.tiers.map(
+          (t: {
+            grade: string;
+            min_percentage: number;
+            max_percentage: number;
+            grade_point?: number | null;
+            description?: string;
+          }) => ({
+            grade: t.grade,
+            min: Number(t.min_percentage),
+            max: Number(t.max_percentage),
+            grade_point: t.grade_point !== undefined && t.grade_point !== null ? Number(t.grade_point) : undefined,
+            description: t.description,
+          }),
+        ),
       );
     }
     const [school] = await this.dataSource.query(`SELECT board FROM schools WHERE id = $1`, [schoolId]);
-    const board = (school?.board ?? '').toUpperCase();
-    if (board === 'STATE') return STATE_SCALE;
-    if (board === 'ICSE') return ICSE_SCALE;
-    return CBSE_SCALE;
+    return boardScaleFor(school?.board).scale;
   }
 
   private async classResults(exam: Exam, classId: number): Promise<ClassResults> {

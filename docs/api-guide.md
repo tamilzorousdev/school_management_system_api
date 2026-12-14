@@ -1214,7 +1214,7 @@ Grades (CBSE-like, on the percentage): A1 91+, A2 81+, B1 71+, B2 61+, C1 51+, C
 
 ### Admin web
 
-`/admin/exams` (list, create with `class_ids`, `PATCH`, `DELETE` draft only), `/admin/exams/{id}/subjects` (`GET`, `PUT` the full list of papers), `/admin/exams/{id}/sections/{sectionId}/marks?subject_id=` (`GET`, `PUT`), `/admin/exams/{id}/sections/{sectionId}/results`, `/admin/exams/{id}/classes/{classId}/toppers?limit=3`, `/admin/exams/{id}/toppers` (top 3 of every class), `POST /admin/exams/{id}/publish` and `/admin/students/{id}/results`. Permissions `exams.view` (Principal, AO) and `exams.manage` (AO).
+`/admin/exams` (list, create with `class_ids`, `PATCH`, `DELETE` draft only), `/admin/exams/{id}/subjects` (`GET`, `PUT` the full list of papers), `/admin/exams/{id}/sections/{sectionId}/marks?subject_id=` (`GET`, `PUT`), `/admin/exams/{id}/sections/{sectionId}/results`, `/admin/exams/{id}/classes/{classId}/toppers?limit=3`, `/admin/exams/{id}/toppers` (top 3 of every class), `POST /admin/exams/{id}/publish`, `/admin/students/{id}/results`, `/admin/exams/grading-scales` (`GET`, `POST`), `/admin/exams/grading-scales/active` (`GET`: resolves the effective default custom scale or school board fallback with tiers sorted descending by `min_percentage`), `PUT /admin/exams/grading-scales/{scaleId}/set-default`, and `DELETE /admin/exams/grading-scales/{scaleId}`. Permissions `exams.view` (Principal, AO) and `exams.manage` (AO).
 
 ### Report card
 

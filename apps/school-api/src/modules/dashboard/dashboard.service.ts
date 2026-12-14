@@ -55,17 +55,27 @@ export class DashboardService {
     return { date, students, staff, attendance, buses, alerts, fees, exams };
   }
 
-  private async studentCounts(schoolId: number): Promise<DashboardStudentsDto> {
+  private async studentCounts(schoolId: number): Promise<DashboardStudentsDto | null> {
     const [students, admissions] = await Promise.all([
-      this.students.insights(schoolId),
+      this.students.insights(schoolId).catch((error: unknown) => {
+        if (this.isNoCurrentYear(error)) return null;
+        throw error;
+      }),
       this.admissions.insights(schoolId),
     ]);
+    if (!students) return null;
     return {
       total: students.total,
       joined_this_month: students.new_this_month,
       applications_waiting: admissions.applied,
       approved_not_enrolled: admissions.approved,
     };
+  }
+
+  private isNoCurrentYear(error: unknown): boolean {
+    if (!(error instanceof AppException)) return false;
+    const body = error.getResponse();
+    return typeof body === 'object' && body !== null && 'code' in body && body.code === 'NO_CURRENT_YEAR';
   }
 
   private async staffCounts(schoolId: number): Promise<DashboardStaffDto> {

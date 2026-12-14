@@ -116,6 +116,13 @@ export class ExamsController {
     return this.halls.deleteHall(schoolId, hallId);
   }
 
+  @Get('grading-scales/active')
+  @RequirePermissions(PERMISSIONS.EXAMS_VIEW)
+  @ApiOperation({ summary: 'Effective active grading scale for the school (default custom scale or board fallback)' })
+  activeGradingScale(@SchoolId() schoolId: number) {
+    return this.halls.activeGradingScale(schoolId);
+  }
+
   @Get('grading-scales')
   @RequirePermissions(PERMISSIONS.EXAMS_VIEW)
   @ApiOperation({ summary: 'List grading scales configured for the school' })
