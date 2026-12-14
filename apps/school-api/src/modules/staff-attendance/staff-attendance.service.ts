@@ -26,7 +26,7 @@ import {
   StaffBoardQueryDto,
 } from './dto/staff-attendance.dto';
 import { StaffAttendance } from './entities/staff-attendance.entity';
-import { filterBoard, pageOf } from './staff-board.logic';
+import { filterBoard, pageOf, sortBoard } from './staff-board.logic';
 
 export const LATE_GRACE_MINUTES = 10;
 const MAX_ACCURACY_ALLOWANCE_M = 50;
@@ -216,7 +216,11 @@ export class StaffAttendanceService {
 
   async boardPage(schoolId: number, query: StaffBoardQueryDto): Promise<StaffBoardPageDto> {
     const board = await this.board(schoolId, query.date);
-    const filtered = filterBoard(board.staff, { search: query.search, status: query.status });
+    const filtered = sortBoard(
+      filterBoard(board.staff, { search: query.search, status: query.status }),
+      query.sort,
+      query.order,
+    );
     const { items, ...paging } = pageOf(filtered, query.page, query.limit);
     return { ...board, staff: items, filtered_total: filtered.length, ...paging };
   }

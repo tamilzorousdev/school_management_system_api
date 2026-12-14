@@ -268,6 +268,16 @@ export class StaffBoardQueryDto extends BoardQueryDto {
   @IsOptional()
   @IsIn(BOARD_STATUSES)
   status?: BoardStatus;
+
+  @ApiPropertyOptional({ enum: ['name'], description: 'Sort column' })
+  @IsOptional()
+  @IsIn(['name'])
+  sort?: 'name';
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'asc' })
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  order?: 'asc' | 'desc';
 }
 
 export class StaffBoardPageDto extends StaffBoardDto {

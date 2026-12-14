@@ -462,6 +462,14 @@ export class AttendanceService {
       taken_at: Date | null;
       morning_marked: boolean;
       afternoon_marked: boolean;
+      absent_students?: { student_id: number; full_name: string }[] | null;
+      od_students?: {
+        student_id: number;
+        first_name: string;
+        last_name: string | null;
+        admission_no: string | null;
+        remarks: string | null;
+      }[] | null;
     }[] = year
       ? await manager.query(
           `SELECT sec.id AS section_id, sec.class_id, c.name AS class_name, sec.name AS section_name, t.name AS class_teacher,
@@ -469,6 +477,12 @@ export class AttendanceService {
                   (SELECT COUNT(*) FROM student_enrollments e JOIN students s ON s.id = e.student_id
                     WHERE e.section_id = sec.id AND s.deleted_at IS NULL AND s.status = 'active') AS total,
                   (SELECT array_agg(r.status) FROM attendance_records r WHERE r.session_id = a.id) AS statuses,
+                  (SELECT json_agg(json_build_object('student_id', st.id, 'full_name', trim(concat(st.first_name, COALESCE(' ' || st.last_name, '')))) ORDER BY st.first_name, st.last_name)
+                    FROM attendance_records r JOIN students st ON st.id = r.student_id
+                    WHERE r.session_id = a.id AND r.status = 'absent' AND st.deleted_at IS NULL) AS absent_students,
+                  (SELECT json_agg(json_build_object('student_id', st.id, 'first_name', st.first_name, 'last_name', st.last_name, 'admission_no', st.admission_no, 'remarks', r.remarks) ORDER BY st.first_name, st.last_name)
+                    FROM attendance_records r JOIN students st ON st.id = r.student_id
+                    WHERE r.session_id = a.id AND r.status = 'od' AND st.deleted_at IS NULL) AS od_students,
                   u.name AS taken_by, a.updated_at AS taken_at,
                   EXISTS (SELECT 1 FROM attendance_sessions m WHERE m.section_id = sec.id AND m.date = $3 AND m.period = $5) AS morning_marked,
                   EXISTS (SELECT 1 FROM attendance_sessions n WHERE n.section_id = sec.id AND n.date = $3 AND n.period = $6) AS afternoon_marked
@@ -483,6 +497,28 @@ export class AttendanceService {
         )
       : [];
     const onDuty = year && workingDay ? await this.boardOnDuty(manager, schoolId, year.id, date, slot.session) : [];
+    const seenOd = new Set(onDuty.map((item) => item.student_id));
+    const extraOd: BoardOnDutyDto[] = [];
+    for (const row of rows) {
+      for (const student of row.od_students ?? []) {
+        const id = Number(student.student_id);
+        if (seenOd.has(id)) continue;
+        seenOd.add(id);
+        extraOd.push({
+          student_id: id,
+          name: fullName(student),
+          admission_no: student.admission_no,
+          section_id: Number(row.section_id),
+          section: `${row.class_name} - ${row.section_name}`,
+          title: student.remarks || 'Marked On Duty',
+          sport_name: 'Attendance',
+          session: slot.session,
+        });
+      }
+    }
+    const allOnDuty = [...onDuty, ...extraOd].sort(
+      (a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }) || a.name.localeCompare(b.name),
+    );
     const sections = rows.map((row) => {
       const statuses = row.statuses ?? [];
       const classHoliday = classOff.get(Number(row.class_id)) ?? null;
@@ -494,7 +530,7 @@ export class AttendanceService {
         class_teacher_id: row.class_teacher_id === null ? null : Number(row.class_teacher_id),
         ...summary,
         od: row.taken_at
-          ? summary.od
+          ? (summary.od ?? 0)
           : onDuty.filter((student) => student.section_id === Number(row.section_id)).length,
         total: statuses.length || Number(row.total),
         marked: Boolean(row.taken_at),
@@ -504,10 +540,19 @@ export class AttendanceService {
         afternoon_marked: row.afternoon_marked,
         taken_by: row.taken_by,
         taken_at: row.taken_at,
+        absent_students: (row.absent_students ?? []).map((student) => ({
+          student_id: Number(student.student_id),
+          full_name: student.full_name,
+        })),
       };
     });
     const withStudents = sections.filter((section) => section.total > 0 && !section.holiday);
     const allStatuses = rows.flatMap((row) => row.statuses ?? []);
+    const boardSummary = summarise(allStatuses);
+    const totalOd = Math.max(
+      boardSummary.od ?? 0,
+      sections.reduce((sum, section) => sum + (section.od ?? 0), 0),
+    );
     const { from } = monthRange(date.slice(0, 7));
     const [below, pending] = await Promise.all([
       this.belowCount(manager, schoolId, from, date),
@@ -535,7 +580,7 @@ export class AttendanceService {
         period: slot.period,
         working_day: workingDay,
         holiday,
-        summary: summarise(allStatuses),
+        summary: { ...boardSummary, od: totalOd },
         sections_total: withStudents.length,
         sections_not_marked: withStudents.filter((section) => !section.marked).length,
         sections_missed: withStudents.filter((section) => section.missed).length,
@@ -544,7 +589,7 @@ export class AttendanceService {
         grace_minutes: window.grace_minutes,
         below_75: below,
         leave_pending: Number(pending[0]?.count ?? 0),
-        on_duty: onDuty,
+        on_duty: allOnDuty,
         sections: shown,
       },
       allSections: sections,

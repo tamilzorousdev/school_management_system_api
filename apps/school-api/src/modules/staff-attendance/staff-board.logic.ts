@@ -30,6 +30,16 @@ export function filterBoard<T extends BoardRowLike>(rows: T[], filter: BoardFilt
   });
 }
 
+export function sortBoard<T extends { name: string }>(
+  rows: T[],
+  sort?: string,
+  order: 'asc' | 'desc' = 'asc',
+): T[] {
+  if (sort !== 'name') return rows;
+  const dir = order === 'desc' ? -1 : 1;
+  return [...rows].sort((a, b) => a.name.localeCompare(b.name) * dir);
+}
+
 export function pageOf<T>(rows: T[], page = 1, limit = DEFAULT_BOARD_LIMIT) {
   const totalPages = Math.max(1, Math.ceil(rows.length / limit));
   const current = Math.min(page, totalPages);
