@@ -155,12 +155,16 @@ export class PromotionPreviewQueryDto {
   @ApiProperty({ example: 7, description: 'Class being promoted, from the current year' })
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(2147483647)
   class_id: number;
 
   @ApiPropertyOptional({ example: 21, description: 'Section being promoted' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(2147483647)
   section_id?: number;
 }
 

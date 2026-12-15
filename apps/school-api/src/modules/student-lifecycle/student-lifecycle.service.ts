@@ -350,6 +350,13 @@ export class StudentLifecycleService {
       >,
     ]);
 
+    if (sectionId && !fromSections.some((section) => section.id === sectionId)) {
+      throw AppException.badRequest(
+        `Choose a section of Class ${fromClass.name} in ${current.name}`,
+        'SECTION_NOT_IN_CLASS',
+      );
+    }
+
     const marks = markRows.map((row) => ({
       ...row,
       student_id: Number(row.student_id),
@@ -414,6 +421,16 @@ export class StudentLifecycleService {
       });
       if (classes.length !== new Set([dto.from_class_id, dto.to_class_id]).size) {
         throw AppException.notFound('Class not found', 'CLASS_NOT_FOUND');
+      }
+      if (dto.from_section_id) {
+        const fromSection = await manager.findOneBy(Section, { id: dto.from_section_id, school_id: schoolId });
+        if (!fromSection) throw AppException.notFound('Section not found', 'SECTION_NOT_FOUND');
+        if (fromSection.class_id !== dto.from_class_id || fromSection.academic_year_id !== current.id) {
+          throw AppException.badRequest(
+            `Choose a section of the class being promoted in ${current.name}`,
+            'SECTION_NOT_IN_CLASS',
+          );
+        }
       }
       const section = dto.to_section_id
         ? await manager.findOneBy(Section, { id: dto.to_section_id, school_id: schoolId })

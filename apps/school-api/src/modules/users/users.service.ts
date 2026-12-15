@@ -133,6 +133,7 @@ export class UsersService {
     if (!isTargetSuper && !schoolId) {
       throw AppException.badRequest('Choose a school first', 'SCHOOL_REQUIRED');
     }
+    if (schoolId && isSuper) await this.assertSchool(schoolId);
 
     const id = await this.dataSource
       .transaction(async (manager) => {
@@ -173,6 +174,10 @@ export class UsersService {
         : ((await this.access.load(id))?.roles.map((role) => role.code) ?? []);
       if (!targetRoles.includes(ROLES.SUPER_ADMIN)) {
         repairedSchoolId = parseSchoolHeader(schoolHeader);
+        if (!repairedSchoolId) {
+          throw AppException.badRequest('Choose the school of this user first', 'SCHOOL_REQUIRED');
+        }
+        await this.assertSchool(repairedSchoolId);
       }
     }
 
@@ -222,6 +227,13 @@ export class UsersService {
       throw AppException.conflict('A user with this mobile number already exists', 'MOBILE_TAKEN');
     }
     throw error;
+  }
+
+  private async assertSchool(schoolId: number): Promise<void> {
+    const [school] = await this.dataSource.query(`SELECT id FROM schools WHERE id = $1 AND deleted_at IS NULL`, [
+      schoolId,
+    ]);
+    if (!school) throw AppException.notFound('School not found', 'SCHOOL_NOT_FOUND');
   }
 
   private async assertMobileFree(mobile: string): Promise<void> {

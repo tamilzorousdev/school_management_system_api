@@ -20,7 +20,15 @@ function buildService() {
       Promise.resolve(codes.map((code, idx) => ({ id: idx + 1, code, app: code === 'TEACHER' ? 'staff' : 'admin' }))),
     ),
     load: jest.fn().mockResolvedValue({
-      user: { id: 99, name: 'Test', mobile: '9898989898', school_id: null, school: null, status: 'active', language: 'en' },
+      user: {
+        id: 99,
+        name: 'Test',
+        mobile: '9898989898',
+        school_id: null,
+        school: null,
+        status: 'active',
+        language: 'en',
+      },
       roles: [{ id: 2, code: 'ADMIN', name: 'School admin', app: 'admin', permissions: [] }],
       permissions: [],
       apps: ['admin'],
@@ -52,6 +60,7 @@ function buildService() {
 
   const dataSource = {
     transaction: jest.fn((cb: (m: typeof manager) => Promise<unknown>) => cb(manager)),
+    query: jest.fn((_sql: string, [id]: number[]) => Promise.resolve(id === 404 ? [] : [{ id }])),
   } as unknown as DataSource;
 
   const service = new UsersService(usersRepo, access, files, dataSource);
@@ -85,12 +94,10 @@ describe('UsersService school_id resolution & guards', () => {
 
   it('throws 400 SCHOOL_REQUIRED when SUPER_ADMIN creates a school user with no school_id and no header', async () => {
     const { service, savedUsers } = buildService();
-    await service
-      .create({ name: 'Orphan', mobile: '9898989895', role_codes: ['ADMIN'] }, superActor)
-      .then(
-        () => fail('expected SCHOOL_REQUIRED'),
-        (err: unknown) => expect(codeOf(err)).toBe('SCHOOL_REQUIRED'),
-      );
+    await service.create({ name: 'Orphan', mobile: '9898989895', role_codes: ['ADMIN'] }, superActor).then(
+      () => fail('expected SCHOOL_REQUIRED'),
+      (err: unknown) => expect(codeOf(err)).toBe('SCHOOL_REQUIRED'),
+    );
     expect(savedUsers).toHaveLength(0);
   });
 
@@ -114,12 +121,52 @@ describe('UsersService school_id resolution & guards', () => {
   it('does not assign school_id when SUPER_ADMIN edits a SUPER_ADMIN user', async () => {
     const { service, updatedRows, access } = buildService();
     (access.load as jest.Mock).mockResolvedValueOnce({
-      user: { id: 99, name: 'Super', mobile: '9898989893', school_id: null, school: null, status: 'active', language: 'en' },
+      user: {
+        id: 99,
+        name: 'Super',
+        mobile: '9898989893',
+        school_id: null,
+        school: null,
+        status: 'active',
+        language: 'en',
+      },
       roles: [{ id: 1, code: 'SUPER_ADMIN', name: 'Super admin', app: 'admin', permissions: [] }],
       permissions: [],
       apps: ['admin'],
     });
     await service.update(99, { name: 'Super Edited' }, superActor, '2');
     expect(updatedRows[0]?.fields).toEqual({ name: 'Super Edited' });
+  });
+
+  it('gives a user created by a school admin the school of that admin', async () => {
+    const { service, savedUsers } = buildService();
+    const adminActor = { id: 1, school_id: 1, roles: ['ADMIN'] } as AuthUser;
+    await service.create({ name: 'Clerk', mobile: '9898989892', role_codes: ['TEACHER'] }, adminActor, '2');
+    expect(savedUsers[0]?.school_id).toBe(1);
+  });
+
+  it('refuses to create a user when the school admin has no school', async () => {
+    const { service, savedUsers } = buildService();
+    const brokenAdmin = { id: 1, school_id: null, roles: ['ADMIN'] } as AuthUser;
+    await expect(
+      service.create({ name: 'Clerk', mobile: '9898989891', role_codes: ['TEACHER'] }, brokenAdmin),
+    ).rejects.toMatchObject({ response: { code: 'SCHOOL_REQUIRED' } });
+    expect(savedUsers).toHaveLength(0);
+  });
+
+  it('refuses a school that does not exist', async () => {
+    const { service, savedUsers } = buildService();
+    await expect(
+      service.create({ name: 'Ghost', mobile: '9898989890', role_codes: ['ADMIN'] }, superActor, '404'),
+    ).rejects.toMatchObject({ response: { code: 'SCHOOL_NOT_FOUND' } });
+    expect(savedUsers).toHaveLength(0);
+  });
+
+  it('asks for a school when SUPER_ADMIN edits a school user that has none and no school is chosen', async () => {
+    const { service, updatedRows } = buildService();
+    await expect(service.update(99, { name: 'Still Broken' }, superActor)).rejects.toMatchObject({
+      response: { code: 'SCHOOL_REQUIRED' },
+    });
+    expect(updatedRows).toHaveLength(0);
   });
 });
