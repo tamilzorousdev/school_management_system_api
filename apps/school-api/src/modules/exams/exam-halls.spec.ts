@@ -28,6 +28,41 @@ describe('ExamHallsService school checks', () => {
     await expect(service.generateHallTicketsPdf(1, 99)).rejects.toMatchObject({ response: { code: 'EXAM_NOT_FOUND' } });
   });
 
+  it('refuses a door chart for a hall with no seats instead of printing an empty page', async () => {
+    const exam = { id: 4, name: 'Term 1', academic_year_id: 2 };
+    const { service } = serviceWith([[exam], [{ id: 7 }], [{ name: 'School' }], [exam], []]);
+    await expect(service.generateDoorChartPdf(1, 4, 7)).rejects.toMatchObject({
+      response: { code: 'NO_ALLOCATIONS' },
+    });
+  });
+
+  it('prints one door chart per allocated hall when no hall is chosen', async () => {
+    const exam = { id: 4, name: 'Term 1', academic_year_id: 2 };
+    const seat = (hall_id: number, seat_number: string) => ({
+      hall_id,
+      seat_number,
+      first_name: 'Asha',
+      last_name: 'K',
+      roll_no: 1,
+      class_name: 'LKG',
+      section_name: 'A',
+      desk_order: 1,
+    });
+    const { service, query } = serviceWith([
+      [exam],
+      [{ name: 'School' }],
+      [exam],
+      [seat(3, 'H3-1'), seat(5, 'H5-1')],
+      [
+        { id: 3, name: 'Hall 3', capacity: 30 },
+        { id: 5, name: 'Hall 5', capacity: 30 },
+      ],
+    ]);
+    const pdf = await service.generateDoorChartPdf(1, 4);
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+    expect(query.mock.calls[4]).toEqual([expect.stringContaining('exam_halls'), [[3, 5], 1]]);
+  });
+
   it('refuses to clear the seating of an exam from another school', async () => {
     const { service, query } = serviceWith([[]]);
     await expect(service.clearExamSeating(1, 99)).rejects.toMatchObject({ response: { code: 'EXAM_NOT_FOUND' } });

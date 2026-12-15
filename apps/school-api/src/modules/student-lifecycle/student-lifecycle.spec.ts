@@ -1,11 +1,11 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import QRCode from 'qrcode';
-import { StudentExitDto } from './dto/lifecycle.dto';
+import { PromotionPreviewQueryDto, StudentExitDto } from './dto/lifecycle.dto';
 import { idCardPdf, idCardSheetPdf } from './pdf/id-card.pdf';
 import { displayDate, initials } from './pdf/pdf-kit';
 import { tcPdf } from './pdf/tc.pdf';
-import { classSection, fullName } from './student-lifecycle.service';
+import { classSection, fullName, StudentLifecycleService } from './student-lifecycle.service';
 
 const card = async () => ({
   school_name: 'Tamilzorous Model School',
@@ -98,5 +98,67 @@ describe('leaving the school', () => {
       'leaving_date',
     ]);
     expect(await errors({ exit_type: 'withdrawn', leaving_date: '2026-11-02', reason: '' })).toEqual(['reason']);
+  });
+});
+
+describe('promotion of one section', () => {
+  const years = {
+    findOneBy: jest.fn(async () => ({ id: 2, name: '2026-27', start_date: '2026-06-01' })),
+    findOne: jest.fn(async () => ({ id: 4, name: '2027-28', start_date: '2027-06-01' })),
+  };
+  const serviceWith = (sections: Record<number, object>) => {
+    const manager = {
+      findBy: jest
+        .fn()
+        .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
+        .mockResolvedValue([]),
+      findOneBy: jest.fn(async (_entity: unknown, where: { id: number }) => sections[where.id] ?? null),
+      find: jest.fn(async () => [{ id: 50, student_id: 7, student: { status: 'active', deleted_at: null } }]),
+      countBy: jest.fn(async () => 0),
+      update: jest.fn(async () => undefined),
+      insert: jest.fn(async () => undefined),
+    };
+    const dataSource = { transaction: jest.fn(async (work: (m: typeof manager) => unknown) => work(manager)) };
+    const service = new (StudentLifecycleService as unknown as new (...args: unknown[]) => StudentLifecycleService)(
+      null,
+      null,
+      years,
+      null,
+      null,
+      null,
+      dataSource,
+      {},
+      null,
+      null,
+    );
+    return { service, manager };
+  };
+
+  it('promotes one section into one next-year section', async () => {
+    const { service, manager } = serviceWith({
+      3: { id: 3, class_id: 1, academic_year_id: 2, name: 'A', capacity: 40 },
+      9: { id: 9, class_id: 2, academic_year_id: 4, name: 'A', capacity: 40 },
+    });
+    await expect(
+      service.promote(1, { from_class_id: 1, from_section_id: 3, to_class_id: 2, to_section_id: 9 }),
+    ).resolves.toEqual({ promoted: 1, detained: 0, skipped: 0 });
+    expect(manager.insert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ student_id: 7, academic_year_id: 4, class_id: 2, section_id: 9 }),
+    );
+  });
+
+  it('refuses a section of another class with a 400, not a 500', async () => {
+    const { service } = serviceWith({ 3: { id: 3, class_id: 5, academic_year_id: 2, name: 'A', capacity: 40 } });
+    await expect(service.promote(1, { from_class_id: 1, from_section_id: 3, to_class_id: 2 })).rejects.toMatchObject({
+      response: { code: 'SECTION_NOT_IN_CLASS' },
+    });
+  });
+
+  it('refuses ids out of the integer range in the preview query', async () => {
+    const errors = await validate(
+      plainToInstance(PromotionPreviewQueryDto, { class_id: '1', section_id: '99999999999' }),
+    );
+    expect(errors.map((error) => error.property)).toEqual(['section_id']);
   });
 });

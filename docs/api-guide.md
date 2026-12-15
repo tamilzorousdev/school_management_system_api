@@ -272,7 +272,7 @@ Rules behind some of these codes:
 
 ## Which school
 
-Every school user belongs to one school, and the API reads it from the token. The super admin belongs to none: on `/admin/*` school pages they send `X-School-Id: <id>`, or the API answers `400 SCHOOL_REQUIRED`. The Flutter apps never send this header.
+Every school user belongs to one school, and the API reads it from the token. The super admin belongs to none: on `/admin/*` school pages they send `X-School-Id: <id>`, or the API answers `400 SCHOOL_REQUIRED`. The Flutter apps never send this header. When creating users via `POST /admin/users`, school admins always create users in their own school (`403` if another `school_id` is passed, `400 SCHOOL_REQUIRED` if the actor lacks a school); a super admin creating a non-`SUPER_ADMIN` user uses `school_id` or `X-School-Id` (`400 SCHOOL_REQUIRED` when missing, `404 SCHOOL_NOT_FOUND` if invalid), and editing an existing non-`SUPER_ADMIN` user whose `school_id` is `null` requires `X-School-Id` (`400 SCHOOL_REQUIRED` / `404 SCHOOL_NOT_FOUND`).
 
 ### School logo
 
@@ -549,7 +549,7 @@ Then save the file id with `PUT /mobile/teacher/signature` or `PUT /mobile/paren
 
 ### Promotion (admin web)
 
-`GET /admin/promotions/preview?class_id=&section_id=` lists the students of a class or section with each one's `result_percent` and `passed` from this year's published exams, and the selection's `pass_percent` and `average_percent`. `class_results` gives every class (grade) this year with `assessed`, `pass_percent` and `average_percent`, lowest grade first; `section_results` gives the same for each section of the chosen class. The web ticks every student by default; `POST /admin/promotions` takes the unticked ones in `detained_ids` (they repeat the class) and skips students already in next year.
+`GET /admin/promotions/preview?class_id=&section_id=` lists the students of a class or section with each one's `result_percent` and `passed` from this year's published exams, and the selection's `pass_percent` and `average_percent`. `class_results` gives every class (grade) this year with `assessed`, `pass_percent` and `average_percent`, lowest grade first; `section_results` gives the same for each section of the chosen class. The web ticks every student by default; `POST /admin/promotions` takes the unticked ones in `detained_ids` (they repeat the class) and skips students already in next year. `class_id` and `section_id` (`from_section_id` / `to_section_id`) must be valid positive 32-bit integers and belong to the chosen class and year, else `404 CLASS_NOT_FOUND` / `SECTION_NOT_FOUND` or `400 SECTION_NOT_IN_CLASS`.
 
 ### Two attendance sessions a day
 
@@ -1244,7 +1244,7 @@ Query (all optional): `academic_year_id` (default: the current year, else the la
 
 Errors: `403 NOT_CLASS_TEACHER` (teacher routes restricted to the section's class teacher), `404 STUDENT_NOT_FOUND`, `ENROLLMENT_NOT_FOUND`, `TERM_NOT_FOUND`, `EXAM_NOT_FOUND`, `SECTION_NOT_FOUND`, `CHILD_NOT_FOUND`; the PDFs and remark/sign scope checks give `404 NO_PUBLISHED_RESULTS` when nothing is published yet.
 
-Halls, seating, invigilators, door chart and hall tickets check the exam first: an exam of another school or a deleted one gives 404 `EXAM_NOT_FOUND`. `DELETE /admin/exams/{id}/invigilators/{invigilatorId}` gives 404 `INVIGILATOR_NOT_FOUND` when the duty is not on that exam. `PUT .../grading-scales/{id}/set-default` and `DELETE .../grading-scales/{id}` give 404 `GRADING_SCALE_NOT_FOUND` and leave the current default untouched. `PUT /admin/exams/halls/{id}` returns the hall object. The section report-card PDF skips students with no marks in scope (404 `NO_PUBLISHED_RESULTS` when none have marks). A failed card's remark reads "Needs to work harder in the subjects marked below the pass mark."
+Halls, seating, invigilators, door chart and hall tickets check the exam first: an exam of another school or a deleted one gives 404 `EXAM_NOT_FOUND`. `GET /admin/exams/{id}/door-charts` prints the door chart of every hall that has seats for the exam (one hall per page); `GET .../halls/{hallId}/door-chart` prints one hall. Both, and `GET .../hall-tickets`, give 400 `NO_ALLOCATIONS` when no student is seated, instead of an empty PDF. `DELETE /admin/exams/{id}/invigilators/{invigilatorId}` gives 404 `INVIGILATOR_NOT_FOUND` when the duty is not on that exam. `PUT .../grading-scales/{id}/set-default` and `DELETE .../grading-scales/{id}` give 404 `GRADING_SCALE_NOT_FOUND` and leave the current default untouched. `PUT /admin/exams/halls/{id}` returns the hall object. The section report-card PDF skips students with no marks in scope (404 `NO_PUBLISHED_RESULTS` when none have marks). A failed card's remark reads "Needs to work harder in the subjects marked below the pass mark."
 
 ## Online tests and quizzes (3.7)
 

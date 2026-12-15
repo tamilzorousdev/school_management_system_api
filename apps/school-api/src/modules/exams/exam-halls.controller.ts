@@ -78,10 +78,25 @@ export class ExamSeatingController {
     return this.halls.deleteInvigilator(schoolId, examId, invigilatorId);
   }
 
+  @Get('door-charts')
+  @RequirePermissions(PERMISSIONS.EXAMS_VIEW)
+  @ApiPdf('Printable door charts, one page per hall that has seats for this exam')
+  @ApiOperation({ summary: 'Download or print the door charts of every allocated hall of an exam' })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND)
+  async doorCharts(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseIntPipe) examId: number,
+    @Query('download') download?: string,
+  ) {
+    const pdf = await this.halls.generateDoorChartPdf(schoolId, examId);
+    return pdfFile({ name: `exam-${examId}-door-charts`, pdf }, download === 'true');
+  }
+
   @Get('halls/:hallId/door-chart')
   @RequirePermissions(PERMISSIONS.EXAMS_VIEW)
   @ApiPdf('Printable Exam Hall Door Chart / Seating Plan PDF')
   @ApiOperation({ summary: 'Download or print door chart / seating plan for an exam hall' })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND)
   async doorChart(
     @SchoolId() schoolId: number,
     @Param('id', ParseIntPipe) examId: number,
@@ -96,6 +111,7 @@ export class ExamSeatingController {
   @RequirePermissions(PERMISSIONS.EXAMS_VIEW)
   @ApiPdf('Printable Student Hall Tickets / Admit Cards PDF')
   @ApiOperation({ summary: 'Download or print Hall Tickets / Admit Cards for all students or a class' })
+  @ApiErrors(HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND)
   async hallTickets(
     @SchoolId() schoolId: number,
     @Param('id', ParseIntPipe) examId: number,

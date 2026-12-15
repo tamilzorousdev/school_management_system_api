@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AppException, FieldError } from '@app/common';
-import { createPdf, renderPdf } from '../student-lifecycle/pdf/pdf-kit';
+import { createPdf, Pdf, renderPdf } from '../student-lifecycle/pdf/pdf-kit';
 import {
   AssignInvigilatorDto,
   AutoAllocateHallsDto,
@@ -31,6 +31,73 @@ function formatExamDate(value?: string | Date | null): string {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return String(value);
   return `${String(parsed.getDate()).padStart(2, '0')} ${SHORT_MONTHS[parsed.getMonth()]} ${parsed.getFullYear()}`;
+}
+
+interface DoorChartRow {
+  hall_id: number;
+  seat_number: string;
+  roll_no?: number | null;
+  full_name: string;
+  class_name: string;
+  section_name: string;
+  desk_order: number;
+}
+
+function drawDoorChart(
+  doc: Pdf,
+  schoolName: string,
+  examName: string,
+  hall: { name: string; capacity: number } | undefined,
+  rows: DoorChartRow[],
+): void {
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(16)
+    .fillColor('#0f1a15')
+    .text(schoolName, 36, 36, { align: 'center', width: 523 });
+  doc.moveDown(0.3);
+  doc
+    .fontSize(12)
+    .fillColor('#159053')
+    .text(`SEATING PLAN / DOOR CHART - ${hall?.name ?? 'Hall'}`, { align: 'center', width: 523 });
+  doc
+    .fontSize(10)
+    .fillColor('#5a6a62')
+    .text(`Exam: ${examName} | Capacity: ${hall?.capacity ?? 0} seats | Seated: ${rows.length}`, {
+      align: 'center',
+      width: 523,
+    });
+  doc.moveDown(0.8);
+
+  const startX = 36;
+  let y = doc.y;
+  doc.rect(startX, y, 523, 20).fill('#e4f2ea');
+  doc.font('Helvetica-Bold').fontSize(9).fillColor('#0d5c35');
+  doc.text('Seat No', startX + 10, y + 5);
+  doc.text('Roll No', startX + 90, y + 5);
+  doc.text('Student Name', startX + 160, y + 5);
+  doc.text('Class & Sec', startX + 340, y + 5);
+  doc.text('Desk Order', startX + 440, y + 5);
+  y += 20;
+
+  rows.forEach((row, i) => {
+    if (y > 750) {
+      doc.addPage();
+      y = 36;
+    }
+    doc.rect(startX, y, 523, 18).fill(i % 2 === 0 ? '#ffffff' : '#f9fafb');
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor('#111827')
+      .text(row.seat_number, startX + 10, y + 4);
+    doc.font('Helvetica').fontSize(8.5).fillColor('#374151');
+    doc.text(String(row.roll_no ?? '—'), startX + 90, y + 4);
+    doc.text(row.full_name, startX + 160, y + 4, { width: 170, lineBreak: false });
+    doc.text(`${row.class_name} - ${row.section_name}`, startX + 340, y + 4);
+    doc.text(String(row.desk_order), startX + 440, y + 4);
+    y += 18;
+  });
 }
 
 @Injectable()
@@ -472,76 +539,33 @@ export class ExamHallsService {
     };
   }
 
-  async generateDoorChartPdf(schoolId: number, examId: number, hallId: number): Promise<Buffer> {
+  async generateDoorChartPdf(schoolId: number, examId: number, hallId?: number): Promise<Buffer> {
     const exam = await this.examOf(schoolId, examId);
-    const hall = await this.getHall(schoolId, hallId);
+    if (hallId) await this.getHall(schoolId, hallId);
     const [school] = await this.dataSource.query(`SELECT name FROM schools WHERE id = $1`, [schoolId]);
 
-    const seating = await this.getExamSeating(schoolId, examId, hallId);
+    const seating: DoorChartRow[] = await this.getExamSeating(schoolId, examId, hallId);
+    if (!seating.length) {
+      throw AppException.badRequest('No students are seated for this exam in the chosen hall', 'NO_ALLOCATIONS');
+    }
+    const hallIds = [...new Set(seating.map((row) => Number(row.hall_id)))];
+    const halls: { id: number; name: string; capacity: number }[] = await this.dataSource.query(
+      `SELECT id, name, capacity FROM exam_halls WHERE id = ANY($1) AND school_id = $2`,
+      [hallIds, schoolId],
+    );
+    const hallById = new Map(halls.map((hall) => [Number(hall.id), hall]));
 
     const doc = createPdf({ size: 'A4', layout: 'portrait', margin: 36 });
-
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(16)
-      .fillColor('#0f1a15')
-      .text(school?.name ?? 'Exam Seating Plan', { align: 'center' });
-    doc.moveDown(0.3);
-    doc
-      .fontSize(12)
-      .fillColor('#159053')
-      .text(`SEATING PLAN / DOOR CHART - ${hall?.name ?? 'Hall'}`, { align: 'center' });
-    doc
-      .fontSize(10)
-      .fillColor('#5a6a62')
-      .text(`Exam: ${exam?.name ?? ''} | Capacity: ${hall?.capacity ?? 0} seats`, { align: 'center' });
-    doc.moveDown(0.8);
-
-    const startX = 36;
-    let y = doc.y;
-
-    doc.rect(startX, y, 523, 20).fill('#e4f2ea');
-    doc.font('Helvetica-Bold').fontSize(9).fillColor('#0d5c35');
-    doc.text('Seat No', startX + 10, y + 5);
-    doc.text('Roll No', startX + 90, y + 5);
-    doc.text('Student Name', startX + 160, y + 5);
-    doc.text('Class & Sec', startX + 340, y + 5);
-    doc.text('Desk Order', startX + 440, y + 5);
-
-    y += 20;
-
-    seating.forEach(
-      (
-        row: {
-          seat_number: string;
-          roll_no?: number | null;
-          full_name: string;
-          class_name: string;
-          section_name: string;
-          desk_order: number;
-        },
-        i: number,
-      ) => {
-        if (y > 750) {
-          doc.addPage();
-          y = 36;
-        }
-        const bg = i % 2 === 0 ? '#ffffff' : '#f9fafb';
-        doc.rect(startX, y, 523, 18).fill(bg);
-        doc
-          .font('Helvetica-Bold')
-          .fontSize(8.5)
-          .fillColor('#111827')
-          .text(row.seat_number, startX + 10, y + 4);
-        doc.font('Helvetica').fontSize(8.5).fillColor('#374151');
-        doc.text(String(row.roll_no ?? '—'), startX + 90, y + 4);
-        doc.text(row.full_name, startX + 160, y + 4, { width: 170, lineBreak: false });
-        doc.text(`${row.class_name} - ${row.section_name}`, startX + 340, y + 4);
-        doc.text(String(row.desk_order), startX + 440, y + 4);
-        y += 18;
-      },
-    );
-
+    hallIds.forEach((id, index) => {
+      if (index > 0) doc.addPage();
+      drawDoorChart(
+        doc,
+        school?.name ?? 'Exam Seating Plan',
+        exam.name ?? '',
+        hallById.get(id),
+        seating.filter((row) => Number(row.hall_id) === id),
+      );
+    });
     return renderPdf(doc);
   }
 
