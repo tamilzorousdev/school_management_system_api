@@ -106,12 +106,15 @@ describe('promotion of one section', () => {
     findOneBy: jest.fn(async () => ({ id: 2, name: '2026-27', start_date: '2026-06-01' })),
     findOne: jest.fn(async () => ({ id: 4, name: '2027-28', start_date: '2027-06-01' })),
   };
-  const serviceWith = (sections: Record<number, object>) => {
+  const serviceWith = (
+    sections: Record<number, object>,
+    classList: { id: number; name: string; grade_level: number }[] = [
+      { id: 1, name: '6', grade_level: 6 },
+      { id: 2, name: '7', grade_level: 7 },
+    ],
+  ) => {
     const manager = {
-      findBy: jest
-        .fn()
-        .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
-        .mockResolvedValue([]),
+      findBy: jest.fn().mockResolvedValueOnce(classList).mockResolvedValue([]),
       findOneBy: jest.fn(async (_entity: unknown, where: { id: number }) => sections[where.id] ?? null),
       find: jest.fn(async () => [{ id: 50, student_id: 7, student: { status: 'active', deleted_at: null } }]),
       countBy: jest.fn(async () => 0),
@@ -153,6 +156,24 @@ describe('promotion of one section', () => {
     await expect(service.promote(1, { from_class_id: 1, from_section_id: 3, to_class_id: 2 })).rejects.toMatchObject({
       response: { code: 'SECTION_NOT_IN_CLASS' },
     });
+  });
+
+  it('refuses promoting into a lower or equal grade class', async () => {
+    const ukg = { id: 2, name: 'UKG', grade_level: 0 };
+    const lkg = { id: 1, name: 'LKG', grade_level: -1 };
+    const { service: downService, manager: downManager } = serviceWith({}, [lkg, ukg]);
+    await expect(downService.promote(1, { from_class_id: 2, to_class_id: 1 })).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'VALIDATION_FAILED' },
+    });
+    expect(downManager.insert).not.toHaveBeenCalled();
+
+    const { service: sameService, manager: sameManager } = serviceWith({}, [ukg]);
+    await expect(sameService.promote(1, { from_class_id: 2, to_class_id: 2 })).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'VALIDATION_FAILED' },
+    });
+    expect(sameManager.insert).not.toHaveBeenCalled();
   });
 
   it('refuses ids out of the integer range in the preview query', async () => {

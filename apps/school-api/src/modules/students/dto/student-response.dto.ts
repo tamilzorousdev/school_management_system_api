@@ -141,6 +141,9 @@ export class EnrollmentHistoryDto {
 
   @ApiProperty()
   is_current: boolean;
+
+  @ApiProperty()
+  is_upcoming: boolean;
 }
 
 export class EmergencyContactDto {
