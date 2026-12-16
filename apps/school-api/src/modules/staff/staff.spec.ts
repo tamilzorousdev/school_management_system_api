@@ -1,5 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { AppException } from '@app/common';
 import { AppConfig } from '../../config/configuration';
 import { BankDetailsInputDto, CreateStaffDto } from './dto/staff-input.dto';
 import { attentionReasons, averageLoad, experienceYears } from './staff-metrics';
@@ -133,5 +134,64 @@ describe('StaffService.insights', () => {
       expect(qb.innerJoin).toHaveBeenCalledWith('st.user', 'u');
       expect(qb.andWhere).toHaveBeenCalledWith(`st.status <> 'resigned'`);
     }
+  });
+});
+
+describe('StaffService document format validation', () => {
+  const makeService = (mimeType: string) => {
+    const staffRepo = {
+      findOneBy: jest.fn().mockResolvedValue({ id: 42, school_id: 1 }),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    const docsRepo = {
+      create: jest.fn((value: object) => value),
+      save: jest.fn(async (value: object) => ({ id: 7, created_at: new Date(), ...value })),
+    };
+    const files = {
+      assertAttachable: jest.fn().mockResolvedValue({ id: 9, mime_type: mimeType }),
+      presentMany: jest.fn().mockResolvedValue(new Map()),
+    };
+    return new StaffService(
+      staffRepo as never,
+      docsRepo as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      files as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+  };
+
+  it('rejects Excel and Word files on staff document and crew renewal uploads', async () => {
+    await expect(
+      makeService('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').addDocument(1, 42, {
+        type: 'id_proof',
+        file_id: 9,
+      }),
+    ).rejects.toThrow(AppException);
+    await expect(
+      makeService('application/vnd.openxmlformats-officedocument.wordprocessingml.document').addDocument(1, 42, {
+        type: 'id_proof',
+        file_id: 9,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      makeService('application/msword').addRenewal(1, 42, {
+        type: 'driving_licence',
+        file_id: 9,
+        expiry_date: '2027-06-01',
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      makeService('application/pdf').addDocument(1, 42, { type: 'id_proof', file_id: 9 }),
+    ).resolves.toMatchObject({ id: 7, type: 'id_proof' });
+    await expect(makeService('image/jpeg').addDocument(1, 42, { type: 'id_proof', file_id: 9 })).resolves.toMatchObject(
+      { id: 7, type: 'id_proof' },
+    );
   });
 });

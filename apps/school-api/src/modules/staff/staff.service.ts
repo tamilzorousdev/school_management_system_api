@@ -9,7 +9,7 @@ import { ROLES } from '../access/access.catalog';
 import { AccessService } from '../access/access.service';
 import { Role } from '../access/entities/role.entity';
 import { UserSession } from '../auth/entities/user-session.entity';
-import { FilesService } from '../files/files.service';
+import { assertDocumentFile, FilesService } from '../files/files.service';
 import { bankAccountsFrom } from './bank-input';
 import { NotificationsService } from '../notifications/notifications.service';
 import { School } from '../schools/entities/school.entity';
@@ -522,7 +522,7 @@ export class StaffService {
 
   async addDocument(schoolId: number, id: number, dto: StaffDocumentInputDto): Promise<StaffDocumentDto> {
     await this.find(schoolId, id);
-    await this.files.assertAttachable(dto.file_id, schoolId);
+    await assertDocumentFile(this.files, dto.file_id, schoolId, 'Staff document');
     const saved = await this.documents.save(
       this.documents.create({
         school_id: schoolId,
@@ -552,7 +552,7 @@ export class StaffService {
     staffId: number,
     input: { type: StaffDocumentType; title?: string; file_id: number; expiry_date: string },
   ): Promise<StaffDocumentDto> {
-    await this.files.assertAttachable(input.file_id, schoolId);
+    await assertDocumentFile(this.files, input.file_id, schoolId, 'Staff document');
     const saved = await this.documents.save(
       this.documents.create({
         school_id: schoolId,

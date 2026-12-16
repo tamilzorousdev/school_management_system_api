@@ -5,7 +5,7 @@ import { AppException, AuthUser } from '@app/common';
 import { appConfig, AppConfig } from '../../config/configuration';
 import { todayIn } from '../../shared/dates';
 import { VerifyDocumentDto } from '../../shared/verification';
-import { FilesService } from '../files/files.service';
+import { assertDocumentFile, FilesService } from '../files/files.service';
 import { Student } from '../students/entities/student.entity';
 import { User } from '../users/entities/user.entity';
 import {
@@ -30,8 +30,6 @@ import { StudentDocument, StudentDocumentType } from './entities/student-documen
 import { StudentHealth } from './entities/student-health.entity';
 import { StudentHealthIssue } from './entities/student-health-issue.entity';
 import { Vaccination } from './entities/vaccination.entity';
-
-const STUDENT_DOCUMENT_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
 export const DOCUMENT_TITLES: Record<StudentDocumentType, string> = {
   birth_certificate: 'Birth certificate',
@@ -103,7 +101,7 @@ export class StudentRecordsService {
 
   async addDocument(schoolId: number, studentId: number, dto: StudentDocumentInputDto): Promise<StudentDocumentDto> {
     await this.assertStudent(schoolId, studentId);
-    await this.assertDocumentFile(schoolId, dto.file_id);
+    await assertDocumentFile(this.files, dto.file_id, schoolId, 'Student document');
     const saved = await this.documents.save(
       this.documents.create({
         school_id: schoolId,
@@ -126,7 +124,7 @@ export class StudentRecordsService {
   ): Promise<StudentDocumentDto> {
     const document = await this.findDocument(schoolId, studentId, documentId);
     if (dto.file_id && dto.file_id !== document.file_id) {
-      await this.assertDocumentFile(schoolId, dto.file_id);
+      await assertDocumentFile(this.files, dto.file_id, schoolId, 'Student document');
       Object.assign(document, { status: 'pending', remarks: null, verified_by: null, verified_at: null });
     }
     Object.assign(document, dto);
@@ -264,15 +262,6 @@ export class StudentRecordsService {
     await this.findNote(schoolId, studentId, noteId);
     await this.notes.softDelete(noteId);
     return { id: noteId };
-  }
-
-  private async assertDocumentFile(schoolId: number, fileId: number): Promise<void> {
-    const file = await this.files.assertAttachable(fileId, schoolId, 'file_id');
-    if (file?.mime_type && !STUDENT_DOCUMENT_MIMES.has(file.mime_type)) {
-      throw AppException.validation([
-        { field: 'file_id', message: 'Student document must be a PDF or image (JPG, PNG or WEBP)' },
-      ]);
-    }
   }
 
   private async assertStudent(schoolId: number, studentId: number): Promise<Student> {
