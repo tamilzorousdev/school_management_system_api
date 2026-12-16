@@ -31,6 +31,8 @@ import { StudentHealth } from './entities/student-health.entity';
 import { StudentHealthIssue } from './entities/student-health-issue.entity';
 import { Vaccination } from './entities/vaccination.entity';
 
+const STUDENT_DOCUMENT_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+
 export const DOCUMENT_TITLES: Record<StudentDocumentType, string> = {
   birth_certificate: 'Birth certificate',
   aadhaar: 'Aadhaar card',
@@ -101,7 +103,7 @@ export class StudentRecordsService {
 
   async addDocument(schoolId: number, studentId: number, dto: StudentDocumentInputDto): Promise<StudentDocumentDto> {
     await this.assertStudent(schoolId, studentId);
-    await this.files.assertAttachable(dto.file_id, schoolId);
+    await this.assertDocumentFile(schoolId, dto.file_id);
     const saved = await this.documents.save(
       this.documents.create({
         school_id: schoolId,
@@ -124,7 +126,7 @@ export class StudentRecordsService {
   ): Promise<StudentDocumentDto> {
     const document = await this.findDocument(schoolId, studentId, documentId);
     if (dto.file_id && dto.file_id !== document.file_id) {
-      await this.files.assertAttachable(dto.file_id, schoolId);
+      await this.assertDocumentFile(schoolId, dto.file_id);
       Object.assign(document, { status: 'pending', remarks: null, verified_by: null, verified_at: null });
     }
     Object.assign(document, dto);
@@ -262,6 +264,15 @@ export class StudentRecordsService {
     await this.findNote(schoolId, studentId, noteId);
     await this.notes.softDelete(noteId);
     return { id: noteId };
+  }
+
+  private async assertDocumentFile(schoolId: number, fileId: number): Promise<void> {
+    const file = await this.files.assertAttachable(fileId, schoolId, 'file_id');
+    if (file?.mime_type && !STUDENT_DOCUMENT_MIMES.has(file.mime_type)) {
+      throw AppException.validation([
+        { field: 'file_id', message: 'Student document must be a PDF or image (JPG, PNG or WEBP)' },
+      ]);
+    }
   }
 
   private async assertStudent(schoolId: number, studentId: number): Promise<Student> {

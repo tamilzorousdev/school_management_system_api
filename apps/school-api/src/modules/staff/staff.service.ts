@@ -145,6 +145,7 @@ export class StaffService {
     const base = () =>
       this.staff
         .createQueryBuilder('st')
+        .innerJoin('st.user', 'u')
         .where('st.school_id = :schoolId', params)
         .andWhere(`st.status <> 'resigned'`)
         .setParameters(params);

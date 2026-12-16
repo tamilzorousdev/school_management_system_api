@@ -26,6 +26,7 @@ import { STUDENT_DOCUMENT_TYPES, StudentDocumentType } from '../entities/student
 const trimToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const notNull = (_object: unknown, value: unknown) => value !== null;
+const DOCTOR_NAME_PATTERN = /^(?=.*\p{L})[\p{L}\p{M}\s.'(),&-]+$/u;
 
 export class StudentDocumentInputDto {
   @ApiProperty({ enum: STUDENT_DOCUMENT_TYPES, example: 'birth_certificate' })
@@ -101,7 +102,10 @@ export class HealthInputDto {
   @Transform(trimToNull)
   @ValidateIf(notNull)
   @IsString()
-  @MaxLength(120)
+  @Length(2, 120)
+  @Matches(DOCTOR_NAME_PATTERN, {
+    message: 'doctor_name must contain letters and cannot contain numbers',
+  })
   doctor_name?: string | null;
 
   @ApiPropertyOptional({ example: '9841122334', nullable: true, type: String })

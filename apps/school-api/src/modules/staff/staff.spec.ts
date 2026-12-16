@@ -1,7 +1,9 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { AppConfig } from '../../config/configuration';
 import { BankDetailsInputDto, CreateStaffDto } from './dto/staff-input.dto';
 import { attentionReasons, averageLoad, experienceYears } from './staff-metrics';
+import { StaffService } from './staff.service';
 
 const errors = async <T extends object>(type: new () => T, plain: object) =>
   (await validate(plainToInstance(type, plain), { whitelist: true, forbidNonWhitelisted: true })).map(
@@ -72,5 +74,64 @@ describe('staff input rules', () => {
     expect(await errors(BankDetailsInputDto, { ...bank, account_no: '12AB' })).toEqual(['account_no']);
     expect(await errors(BankDetailsInputDto, { ...bank, pan: 'abcpv1234k' })).toEqual([]);
     expect(await errors(BankDetailsInputDto, { ...bank, pan: 'ABC1234' })).toEqual(['pan']);
+  });
+});
+
+describe('StaffService.insights', () => {
+  it('inner-joins st.user on every query so soft-deleted users match StaffService.list', async () => {
+    const builders: {
+      innerJoin: jest.Mock;
+      where: jest.Mock;
+      andWhere: jest.Mock;
+      setParameters: jest.Mock;
+      select: jest.Mock;
+      getRawMany: jest.Mock;
+      getCount: jest.Mock;
+    }[] = [];
+    const staffRepo = {
+      createQueryBuilder: jest.fn(() => {
+        const qb = {
+          innerJoin: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          andWhere: jest.fn().mockReturnThis(),
+          setParameters: jest.fn().mockReturnThis(),
+          select: jest.fn().mockReturnThis(),
+          getRawMany: jest.fn().mockResolvedValue([{ load: '12' }, { load: '18' }]),
+          getCount: jest.fn().mockResolvedValue(2),
+        };
+        builders.push(qb);
+        return qb;
+      }),
+    };
+    const yearsRepo = { findOneBy: jest.fn().mockResolvedValue({ id: 9 }) };
+    const service = new StaffService(
+      staffRepo as never,
+      {} as never,
+      {} as never,
+      yearsRepo as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+
+    const insights = await service.insights(1);
+    expect(insights).toEqual({
+      total_teachers: 2,
+      average_load: 15,
+      class_teachers: 2,
+      need_attention: 2,
+      total_staff: 2,
+      overloaded: 2,
+    });
+    expect(builders).toHaveLength(5);
+    for (const qb of builders) {
+      expect(qb.innerJoin).toHaveBeenCalledWith('st.user', 'u');
+      expect(qb.andWhere).toHaveBeenCalledWith(`st.status <> 'resigned'`);
+    }
   });
 });
