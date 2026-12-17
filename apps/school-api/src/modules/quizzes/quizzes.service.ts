@@ -70,6 +70,16 @@ export class QuizzesService {
     const academicYearId = dto.academic_year_id ?? (await this.currentAcademicYearId(schoolId));
     await this.assertQuizTargets(schoolId, academicYearId, dto.section_id, dto.subject_id);
     await this.assertTeacherCanQuiz(schoolId, teacherUserId, dto.section_id, dto.subject_id, mustTeachClass(actor));
+    await this.assertNoDuplicateSchedule(
+      schoolId,
+      academicYearId,
+      dto.section_id,
+      dto.subject_id,
+      start,
+      end,
+      undefined,
+      dto.allow_duplicate,
+    );
 
     const totalMarks = dto.questions.reduce((sum, q) => sum + (q.marks ?? 1), 0);
     const passMarks = dto.pass_marks ?? null;
@@ -175,6 +185,36 @@ export class QuizzesService {
     }
   }
 
+  private async assertNoDuplicateSchedule(
+    schoolId: number,
+    academicYearId: number,
+    sectionId: number,
+    subjectId: number,
+    start: Date,
+    end: Date,
+    excludeId?: number,
+    allowDuplicate?: boolean,
+  ): Promise<void> {
+    if (allowDuplicate) return;
+    const params: unknown[] = [schoolId, academicYearId, sectionId, subjectId, start, end];
+    const excludeClause = excludeId ? `AND id <> $${params.push(excludeId)}` : '';
+    const rows: { id: number; title?: string }[] = await this.dataSource.query(
+      `SELECT id, title FROM online_quizzes
+       WHERE school_id = $1 AND academic_year_id = $2 AND section_id = $3 AND subject_id = $4
+         AND deleted_at IS NULL AND status IN ('draft', 'pending_approval', 'approved')
+         AND start_at < $6 AND end_at > $5 ${excludeClause}
+       ORDER BY start_at ASC LIMIT 1`,
+      params,
+    );
+    const conflict = rows.find((row) => typeof row.title === 'string' && row.title.length > 0);
+    if (conflict) {
+      throw AppException.conflict(
+        `A quiz ("${conflict.title}") is already scheduled for this class and subject in the selected time window`,
+        'QUIZ_DUPLICATE_SCHEDULE',
+      );
+    }
+  }
+
   private async currentAcademicYearId(schoolId: number): Promise<number> {
     const rows: { id: number }[] = await this.dataSource.query(
       'SELECT id FROM academic_years WHERE school_id = $1 AND is_current = true LIMIT 1',
@@ -192,6 +232,16 @@ export class QuizzesService {
     const start = new Date(dto.start_at);
     const end = new Date(dto.end_at);
     assertSchedule(start, end, dto.duration_minutes, true);
+    await this.assertNoDuplicateSchedule(
+      schoolId,
+      academicYearId,
+      dto.section_id,
+      dto.subject_id,
+      start,
+      end,
+      undefined,
+      dto.allow_duplicate,
+    );
     const normalized = dto.questions.map((q, index) => normalizeQuestion(q, index));
 
     const totalMarks = dto.questions.reduce((sum, q) => sum + (q.marks ?? 1), 0);
@@ -452,6 +502,18 @@ export class QuizzesService {
     if (dto.require_camera !== undefined) quiz.require_camera = dto.require_camera;
     if (dto.require_microphone !== undefined) quiz.require_microphone = dto.require_microphone;
     assertSchedule(quiz.start_at, quiz.end_at, quiz.duration_minutes, Boolean(dto.start_at));
+    if (dto.start_at !== undefined || dto.end_at !== undefined) {
+      await this.assertNoDuplicateSchedule(
+        schoolId,
+        quiz.academic_year_id,
+        quiz.section_id,
+        quiz.subject_id,
+        quiz.start_at,
+        quiz.end_at,
+        quiz.id,
+        dto.allow_duplicate,
+      );
+    }
 
     if (dto.questions && dto.questions.length) {
       const normalized = dto.questions.map((q, index) => normalizeQuestion(q, index));
@@ -599,6 +661,18 @@ export class QuizzesService {
     if (dto.require_microphone !== undefined) quiz.require_microphone = dto.require_microphone;
     if (quiz.end_at <= quiz.start_at) {
       throw AppException.badRequest('End time must be after start time', 'INVALID_QUIZ_DATES');
+    }
+    if (dto.start_at !== undefined || dto.end_at !== undefined) {
+      await this.assertNoDuplicateSchedule(
+        schoolId,
+        quiz.academic_year_id,
+        quiz.section_id,
+        quiz.subject_id,
+        quiz.start_at,
+        quiz.end_at,
+        quiz.id,
+        dto.allow_duplicate,
+      );
     }
 
     if (dto.questions && dto.questions.length) {

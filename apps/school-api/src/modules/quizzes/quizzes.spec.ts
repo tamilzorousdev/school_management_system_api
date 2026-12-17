@@ -726,4 +726,78 @@ describe('QuizzesService', () => {
       expect(mockDataSource.query).toHaveBeenCalled();
     });
   });
+
+  describe('duplicate schedule prevention (10219)', () => {
+    const adminUser = {
+      id: 2,
+      school_id: 1,
+      roles: ['ADMIN'],
+      permissions: ['exams.manage'],
+    } as unknown as AuthUser;
+
+    const baseDto = {
+      academic_year_id: 1,
+      subject_id: 2,
+      section_id: 3,
+      title: 'Unit 1 Science Quiz',
+      duration_minutes: 30,
+      start_at: OPENS,
+      end_at: CLOSES,
+      questions: [
+        {
+          question_text: 'What is H2O?',
+          options: [
+            { key: 'A', text: 'Water' },
+            { key: 'B', text: 'Air' },
+          ],
+          correct_option: 'A',
+        },
+      ],
+    };
+
+    it('rejects duplicate overlapping schedule with QUIZ_DUPLICATE_SCHEDULE on adminCreate', async () => {
+      mockDataSource.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('FROM online_quizzes')) {
+          return [{ id: 9, title: 'Unit 1 Science Quiz' }];
+        }
+        return [{ id: 2 }];
+      });
+
+      await expect(service.adminCreate(1, adminUser, baseDto)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'QUIZ_DUPLICATE_SCHEDULE' }),
+      });
+    });
+
+    it('rejects duplicate overlapping schedule on teacher create', async () => {
+      mockDataSource.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('FROM online_quizzes')) {
+          return [{ id: 9, title: 'Unit 1 Science Quiz' }];
+        }
+        return [{ id: 2 }];
+      });
+
+      await expect(service.create(1, 10, baseDto)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'QUIZ_DUPLICATE_SCHEDULE' }),
+      });
+    });
+
+    it('allows creation when allow_duplicate is true', async () => {
+      mockDataSource.query.mockImplementation(async (sql: string) => {
+        if (sql.includes('FROM online_quizzes')) {
+          return [{ id: 9, title: 'Unit 1 Science Quiz' }];
+        }
+        return [{ id: 2 }];
+      });
+      mockQuizRepo.findOne.mockResolvedValue({
+        id: 1,
+        status: 'approved',
+        total_marks: 1,
+        title: 'Unit 1 Science Quiz',
+        questions: [{ id: 10 }],
+      });
+
+      const created = await service.adminCreate(1, adminUser, { ...baseDto, allow_duplicate: true });
+      expect(created).toBeDefined();
+    });
+  });
 });

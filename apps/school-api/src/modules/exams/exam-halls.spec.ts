@@ -1,8 +1,8 @@
 import { DataSource } from 'typeorm';
-import { ExamHallsService } from './exam-halls.service';
+import { ExamHallsService, formatHallLabel } from './exam-halls.service';
 
 function serviceWith(responses: unknown[]) {
-  const query = jest.fn(async () => responses.shift() ?? []);
+  const query = jest.fn<Promise<unknown>, [string, unknown[]?]>(async () => responses.shift() ?? []);
   const transaction = jest.fn(async (work: (tx: { query: typeof query }) => Promise<void>) => work({ query }));
   const service = new ExamHallsService({ query, transaction } as unknown as DataSource);
   return { service, query, transaction };
@@ -96,5 +96,56 @@ describe('ExamHallsService school checks', () => {
     const hall = { id: 4, name: 'Hall A' };
     const { service } = serviceWith([[hall], [], [[{ ...hall, name: 'Hall B' }], 1]]);
     await expect(service.updateHall(1, 4, { name: 'Hall B' } as never)).resolves.toEqual({ id: 4, name: 'Hall B' });
+  });
+
+  it('rejects duplicate invigilator assignments for the same hall, date, and session', async () => {
+    const { service, query } = serviceWith([[{ id: 1 }], [{ id: 10 }], [{ id: 5 }], [{ id: 99, hall_id: 10 }]]);
+    await expect(
+      service.assignInvigilator(1, 1, { hall_id: 10, teacher_user_id: 5, exam_date: '2026-12-17', session: 'Morning' }),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'INVIGILATOR_DUPLICATE' } });
+    expect(query).toHaveBeenCalledTimes(4);
+  });
+
+  it('rejects assigning the same teacher to another hall at the same date and session', async () => {
+    const { service, query } = serviceWith([[{ id: 1 }], [{ id: 11 }], [{ id: 5 }], [{ id: 99, hall_id: 10 }]]);
+    await expect(
+      service.assignInvigilator(1, 1, { hall_id: 11, teacher_user_id: 5, exam_date: '2026-12-17', session: 'Morning' }),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'INVIGILATOR_CONFLICT' } });
+    expect(query).toHaveBeenCalledTimes(4);
+  });
+
+  it('maps database unique violation 23505 on assignInvigilator to 409 INVIGILATOR_DUPLICATE', async () => {
+    let step = 0;
+    const responses = [[{ id: 1 }], [{ id: 10 }], [{ id: 5 }], []];
+    const query = jest.fn(async () => {
+      if (step < responses.length) return responses[step++];
+      const err = new Error('duplicate key') as Error & { code?: string };
+      err.code = '23505';
+      throw err;
+    });
+    const service = new ExamHallsService({ query } as unknown as DataSource);
+    await expect(
+      service.assignInvigilator(1, 1, { hall_id: 10, teacher_user_id: 5, exam_date: '2026-12-17', session: 'Morning' }),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'INVIGILATOR_DUPLICATE' } });
+  });
+
+  it('queries invigilator exam_date as YYYY-MM-DD text instead of raw timezone timestamps', async () => {
+    const { service, query } = serviceWith([[{ id: 1 }], [{ id: 2, exam_date: '2026-12-17', session: 'Morning' }]]);
+    await expect(service.listInvigilators(1, 1)).resolves.toEqual([
+      { id: 2, exam_date: '2026-12-17', session: 'Morning' },
+    ]);
+    expect(query.mock.calls[1]?.[0]).toContain("TO_CHAR(i.exam_date, 'YYYY-MM-DD')");
+
+    const teacherResult = serviceWith([[{ id: 2, exam_date: '2026-12-17', session: 'Morning' }]]);
+    await teacherResult.service.getTeacherInvigilations(1, 5);
+    expect(teacherResult.query.mock.calls[0]?.[0]).toContain("TO_CHAR(i.exam_date, 'YYYY-MM-DD')");
+  });
+
+  it('omits empty parentheses in hall labels when building and floor are absent', () => {
+    expect(formatHallLabel('Room 11', null, null)).toBe('Room 11');
+    expect(formatHallLabel('Room 11', '   ', '')).toBe('Room 11');
+    expect(formatHallLabel('Room 11', 'Block A', null)).toBe('Room 11 (Block A)');
+    expect(formatHallLabel('Room 11', null, '2nd Floor')).toBe('Room 11 (2nd Floor)');
+    expect(formatHallLabel('Room 11', 'Block A', '2nd Floor')).toBe('Room 11 (Block A, 2nd Floor)');
   });
 });

@@ -2,7 +2,7 @@ import { Controller, Get, HttpStatus, Param, ParseIntPipe, Query } from '@nestjs
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelope, ApiErrors, Paginated, RequirePermissions } from '@app/common';
 import { PERMISSIONS } from '../access/access.catalog';
-import { FleetLiveDto, PositionHistoryDto, PositionQueryDto, VehicleStatusDto } from './dto/fleet.dto';
+import { emptyFleetLive, FleetLiveDto, PositionHistoryDto, PositionQueryDto, VehicleStatusDto } from './dto/fleet.dto';
 import { TelematicsClient } from './telematics.client';
 
 @ApiTags('Admin · Fleet')
@@ -16,10 +16,12 @@ export class FleetController {
   @Get('live')
   @ApiOperation({
     summary: 'Every bus with its live state (moving, idle, offline) and last position',
-    description: 'Read from the Telematics service. 503 TELEMATICS_UNAVAILABLE when it cannot be reached.',
+    description:
+      'Read from the Telematics service. Returns an empty 200 payload when TELEMATICS_LIVE_ENABLED is false, or 503 TELEMATICS_UNAVAILABLE when enabled and unreachable.',
   })
   @ApiEnvelope(FleetLiveDto)
   live() {
+    if (!this.telematics.liveEnabled) return emptyFleetLive();
     return this.telematics.get<FleetLiveDto>('/devices/live');
   }
 
