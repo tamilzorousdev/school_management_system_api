@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs';
 import { AppException, AuthUser } from '@app/common';
 import { PassRequestDto } from './dto/gate.dto';
 import { GateBoardService } from './gate-board.service';
+import { MeVisitorsController } from './gate.controller';
 import { GatePassesService } from './gate-passes.service';
 import {
   blockedMatch,
@@ -294,5 +295,20 @@ describe('past leave time and visitor excel times', () => {
     expect(ws.getRow(5).getCell(11).value).toBe('');
     expect(String(ws.getRow(6).getCell(10).value)).toMatch(/09:30/);
     expect(String(ws.getRow(6).getCell(11).value)).toMatch(/10:45/);
+  });
+});
+
+describe('MeVisitorsController', () => {
+  it('resolves X-School-Id for SUPER_ADMIN and throws 403 NO_SCHOOL without a school link', () => {
+    const visits = { pendingForHost: jest.fn().mockReturnValue([]) };
+    const controller = new MeVisitorsController(visits as never);
+    const superAdmin = { id: 1, school_id: null, roles: ['SUPER_ADMIN'], permissions: [] } as unknown as AuthUser;
+
+    expect(controller.mine(superAdmin, '1')).toEqual([]);
+    expect(visits.pendingForHost).toHaveBeenCalledWith(1, superAdmin);
+
+    expect(() => controller.mine(superAdmin)).toThrow(AppException);
+    const unlinked = { id: 9, school_id: null, roles: ['ADMIN'], permissions: [] } as unknown as AuthUser;
+    expect(() => controller.mine(unlinked, '1')).toThrow(AppException);
   });
 });

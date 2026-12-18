@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsString,
   Length,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -17,6 +18,7 @@ import { ListQueryDto, toBoolean } from '@app/common';
 import { ROLE_CATALOG } from '../../access/access.catalog';
 import { APP_SECTIONS, AppSection } from '../../access/entities/role.entity';
 import { IsMobile } from '../../../shared/mobile';
+import { HAS_LETTER_PATTERN } from '../../../shared/names';
 import { Language, LANGUAGES, USER_STATUSES, UserStatus } from '../entities/user.entity';
 
 const ROLE_CODES = ROLE_CATALOG.map((role) => role.code);
@@ -29,6 +31,7 @@ export class CreateUserDto {
   @Transform(trim)
   @IsString()
   @Length(2, 120)
+  @Matches(HAS_LETTER_PATTERN, { message: 'name must contain at least one letter' })
   name: string;
 
   @IsMobile()

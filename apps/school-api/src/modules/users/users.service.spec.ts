@@ -1,4 +1,8 @@
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { DataSource, Repository } from 'typeorm';
+import { CreateUserDto } from './dto/user-input.dto';
 import { AppException, AuthUser } from '@app/common';
 import { AccessService } from '../access/access.service';
 import { FilesService } from '../files/files.service';
@@ -168,5 +172,28 @@ describe('UsersService school_id resolution & guards', () => {
       response: { code: 'SCHOOL_REQUIRED' },
     });
     expect(updatedRows).toHaveLength(0);
+  });
+
+  describe('CreateUserDto validation', () => {
+    it('rejects numeric-only full names', async () => {
+      const dto = plainToInstance(CreateUserDto, {
+        name: '123456',
+        mobile: '9876543210',
+        role_codes: ['TEACHER'],
+      });
+      const errors = await validate(dto);
+      expect(errors.map((e) => e.property)).toContain('name');
+    });
+
+    it('accepts Latin and Tamil names containing letters', async () => {
+      for (const name of ['Priya Sundaram', 'பிரியா சுந்தரம்']) {
+        const dto = plainToInstance(CreateUserDto, {
+          name,
+          mobile: '9876543210',
+          role_codes: ['TEACHER'],
+        });
+        expect(await validate(dto)).toHaveLength(0);
+      }
+    });
   });
 });

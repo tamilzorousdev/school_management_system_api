@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -23,7 +24,7 @@ import {
   ResponseMessage,
 } from '@app/common';
 import { ApiFile } from '../../shared/pdf-response';
-import { ApiSchoolHeader, SchoolId } from '../../shared/school-context';
+import { ApiSchoolHeader, parseSchoolHeader, SchoolId } from '../../shared/school-context';
 import { PERMISSIONS, ROLES } from '../access/access.catalog';
 import { PARENT_MODULE_TAGS } from '../mobile/parent-modules.catalog';
 import { TEACHER_MODULE_TAGS } from '../mobile/teacher-modules.catalog';
@@ -72,6 +73,16 @@ import { GateVisitsService } from './gate-visits.service';
 const schoolOf = (user: AuthUser): number => {
   if (!user.school_id) throw AppException.forbidden('Your account is not linked to a school', 'NO_SCHOOL');
   return user.school_id;
+};
+
+/** Resolve host user school, allowing Super Admin to inspect via X-School-Id without throwing NO_SCHOOL. */
+const visitorSchoolOf = (user: AuthUser, schoolHeader?: string): number => {
+  if (user.school_id) return user.school_id;
+  if (user.roles.includes(ROLES.SUPER_ADMIN)) {
+    const id = parseSchoolHeader(schoolHeader);
+    if (id) return id;
+  }
+  throw AppException.forbidden('Your account is not linked to a school', 'NO_SCHOOL');
 };
 
 @ApiTags('Admin · Gate & visitors')
@@ -739,6 +750,7 @@ export class ParentGateController {
 
 @ApiTags('Me · Visitors')
 @ApiBearerAuth()
+@ApiSchoolHeader()
 @ApiErrors(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN)
 @Controller('me/visitors')
 export class MeVisitorsController {
@@ -749,8 +761,8 @@ export class MeVisitorsController {
     summary: 'Visitors who came to meet me today and are waiting, allowed or inside (Staff app and admin web)',
   })
   @ApiEnvelope(VisitDto, { isArray: true })
-  mine(@CurrentUser() user: AuthUser) {
-    return this.visits.pendingForHost(schoolOf(user), user);
+  mine(@CurrentUser() user: AuthUser, @Headers('x-school-id') schoolHeader?: string) {
+    return this.visits.pendingForHost(visitorSchoolOf(user, schoolHeader), user);
   }
 
   @Post(':id/decision')
@@ -761,7 +773,12 @@ export class MeVisitorsController {
   })
   @ApiEnvelope(VisitDto, { message: 'Answer sent' })
   @ApiErrors(HttpStatus.NOT_FOUND, HttpStatus.CONFLICT)
-  decide(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: VisitDecisionDto) {
-    return this.visits.decide(schoolOf(user), id, dto, user);
+  decide(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: VisitDecisionDto,
+    @Headers('x-school-id') schoolHeader?: string,
+  ) {
+    return this.visits.decide(visitorSchoolOf(user, schoolHeader), id, dto, user);
   }
 }

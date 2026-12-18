@@ -38,6 +38,9 @@ export class OfficeMeDto {
   @ApiProperty({ example: false, description: 'Can open the AO monitor' })
   can_monitor: boolean;
 
+  @ApiProperty({ example: true, description: 'Has an active staff profile in this school and can check in' })
+  can_check_in: boolean;
+
   @ApiProperty({ type: [IdNameDto], description: 'Wings this user sees' })
   wings: IdNameDto[];
 
