@@ -33,6 +33,7 @@ import {
   blockedMatch,
   codeLocked,
   collectorError,
+  isPastLeaveTime,
   PASS_VERDICT_TEXT,
   passVerdict,
   returnAfterStart,
@@ -906,6 +907,9 @@ export class GatePassesService {
     const today = this.core.today();
     const errors = [];
     if (dto.pass_date < today) errors.push({ field: 'pass_date', message: 'pass_date cannot be in the past' });
+    else if (!extra.is_emergency && isPastLeaveTime(dto.pass_date, dto.from_time, today, this.core.nowTime())) {
+      errors.push({ field: 'from_time', message: 'Leave time cannot be in the past' });
+    }
     const limit = new Date(Date.parse(`${today}T00:00:00Z`) + MAX_DAYS_AHEAD * 86400000).toISOString().slice(0, 10);
     if (dto.pass_date > limit)
       errors.push({ field: 'pass_date', message: `pass_date can be at most ${MAX_DAYS_AHEAD} days ahead` });
