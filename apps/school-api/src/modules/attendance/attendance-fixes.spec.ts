@@ -180,4 +180,65 @@ describe('attendance period null handling and bulk skip reasons', () => {
     ]);
     expect(board.sections[0].absent_students).toEqual([{ student_id: 202, full_name: 'Suresh K' }]);
   });
+
+  it('returns individual absent_students for afternoon session and [] when none are absent (10034)', async () => {
+    const manager = {
+      findOneBy: jest.fn().mockResolvedValue({ id: 1, school_id: 1, is_current: true }),
+      query: jest.fn().mockImplementation((sql: string) => {
+        if (sql.includes('FROM holidays')) return Promise.resolve([]);
+        if (sql.includes('FROM school_settings')) return Promise.resolve([{ attendance_grace_minutes: 15 }]);
+        if (sql.includes('FROM sports_on_duty')) return Promise.resolve([]);
+        if (sql.includes('FROM sections sec')) {
+          return Promise.resolve([
+            {
+              section_id: 12,
+              class_id: 2,
+              class_name: '8',
+              section_name: 'B',
+              class_teacher: 'Meera R',
+              class_teacher_id: 9,
+              total: '1',
+              statuses: ['absent'],
+              absent_students: [{ student_id: 205, full_name: 'Karthik M' }],
+              od_students: null,
+              taken_by: 'Admin',
+              taken_at: new Date('2026-12-10T14:00:00Z'),
+              morning_marked: true,
+              afternoon_marked: true,
+            },
+            {
+              section_id: 13,
+              class_id: 2,
+              class_name: '8',
+              section_name: 'C',
+              class_teacher: null,
+              class_teacher_id: null,
+              total: '1',
+              statuses: ['present'],
+              absent_students: null,
+              od_students: null,
+              taken_by: 'Admin',
+              taken_at: new Date('2026-12-10T14:05:00Z'),
+              morning_marked: true,
+              afternoon_marked: true,
+            },
+          ]);
+        }
+        return Promise.resolve([]);
+      }),
+    };
+    const dataSource = { manager, query: manager.query } as unknown as DataSource;
+    const service = new AttendanceService(
+      dataSource,
+      { notify: jest.fn() } as unknown as NotificationsService,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+    jest.spyOn(service, 'modeOf').mockResolvedValue({ mode: 'session', teaching: 8 });
+
+    const board = await service.board(1, '2026-12-10', { session: 'afternoon', period: 5 });
+    const secCall = manager.query.mock.calls.find(([sql]: [string]) => sql.includes('FROM sections sec'));
+    expect(secCall?.[1]?.[3]).toBe(5);
+    expect(board.sections[0].absent_students).toEqual([{ student_id: 205, full_name: 'Karthik M' }]);
+    expect(board.sections[1].absent_students).toEqual([]);
+  });
 });

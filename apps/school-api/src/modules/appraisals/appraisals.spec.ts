@@ -1,3 +1,5 @@
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import {
   appealOpen,
   autoScore,
@@ -13,6 +15,7 @@ import {
   stageAfterSelf,
   StaffFacts,
 } from './appraisal.logic';
+import { AppraisalGroupInputDto } from './dto/appraisal.dto';
 import { defaultRecommendation, finalValue, hodValue, selfValue } from './appraisals.service';
 import { AppraisalScore } from './entities/appraisal.entity';
 
@@ -169,5 +172,24 @@ describe('appraisal steps', () => {
     expect(appealOpen(published, 7, new Date('2026-12-08T09:59:00Z'))).toBe(true);
     expect(appealOpen(published, 7, new Date('2026-12-08T10:01:00Z'))).toBe(false);
     expect(appealOpen(null, 7, new Date())).toBe(false);
+  });
+});
+
+describe('AppraisalGroupInputDto length bounds (10202, 10203)', () => {
+  it('accepts boundary lengths of 100 chars for name and 1000 chars for description', async () => {
+    const dto = plainToInstance(AppraisalGroupInputDto, {
+      name: 'N'.repeat(100),
+      description: 'D'.repeat(1000),
+    });
+    expect(await validate(dto)).toHaveLength(0);
+  });
+
+  it('rejects name longer than 100 characters and description longer than 1000 characters', async () => {
+    const bad = plainToInstance(AppraisalGroupInputDto, {
+      name: 'N'.repeat(101),
+      description: 'D'.repeat(1001),
+    });
+    const errors = await validate(bad);
+    expect(errors.map((err) => err.property).sort()).toEqual(['description', 'name']);
   });
 });

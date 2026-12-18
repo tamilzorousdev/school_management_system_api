@@ -1,4 +1,9 @@
-import { AppException } from '@app/common';
+import 'reflect-metadata';
+import { DataSource } from 'typeorm';
+import { AppException, AuthUser, createValidationPipe } from '@app/common';
+import { AppConfig } from '../../config/configuration';
+import { UpdateBenefitDto } from './dto/fees.dto';
+import { FeesService } from './fees.service';
 import {
   allocateBenefits,
   applyDiscount,
@@ -417,5 +422,56 @@ describe('bus fee changes on invoices', () => {
     expect(transportFeeStatus(3600, 0, 0)).toBe('paid');
     expect(transportFeeStatus(3600, 1200, 0)).toBe('pending');
     expect(transportFeeStatus(3600, 1200, 1200)).toBe('overdue');
+  });
+});
+
+describe('fee plan self-approval and benefit update validation (10228, 10230)', () => {
+  it('blocks a submitter from approving their own pending fee plan with 403 SELF_APPROVAL', async () => {
+    const manager = {
+      query: jest.fn().mockResolvedValue([]),
+      findOneBy: jest.fn().mockResolvedValue({
+        id: 10,
+        school_id: 1,
+        academic_year_id: 2,
+        class_id: 1,
+        status: 'pending_approval',
+        submitted_by: 42,
+        lines: [],
+      }),
+    };
+    const dataSource = {
+      query: jest
+        .fn()
+        .mockResolvedValue([
+          { id: 2, name: '2026-27', status: 'active', start_date: '2026-06-01', end_date: '2027-03-31' },
+        ]),
+      transaction: jest.fn((cb: (m: typeof manager) => Promise<unknown>) => cb(manager)),
+    } as unknown as DataSource;
+    const service = new FeesService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      dataSource,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+
+    await expect(service.approvePlan(1, 1, {}, { id: 42 } as AuthUser)).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'SELF_APPROVAL' },
+    });
+  });
+
+  it('rejects non-whitelisted kind property on UpdateBenefitDto while allowing status toggles', async () => {
+    const pipe = createValidationPipe();
+    const meta = { type: 'body' as const, metatype: UpdateBenefitDto, data: undefined };
+    await expect(pipe.transform({ kind: 'concession', is_active: false }, meta)).rejects.toThrow(AppException);
+    await expect(pipe.transform({ is_active: false }, meta)).resolves.toEqual({ is_active: false });
   });
 });
