@@ -74,5 +74,16 @@ describe('import validation report', () => {
     });
     const fields = flattenErrors(await validate(bad, { whitelist: true })).map((error) => error.field);
     expect(fields).toEqual(expect.arrayContaining(['gender', 'guardians.0.mobile']));
+
+    const futureDob = plainToInstance(CreateStudentDto, {
+      first_name: 'Yazhini',
+      dob: '2035-01-01',
+      gender: 'female',
+      class_id: 7,
+      guardians: [{ name: 'Murugan', mobile: '9000000501', relation: 'father' }],
+    });
+    const dobErrors = flattenErrors(await validate(futureDob, { whitelist: true, forbidNonWhitelisted: true }));
+    expect(dobErrors).toEqual([{ field: 'dob', message: 'dob cannot be in the future' }]);
+    expect(friendlyMessage('dob', dobErrors[0].message, '2035-01-01')).toBe('Date of birth cannot be in the future');
   });
 });

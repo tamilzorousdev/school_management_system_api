@@ -1,7 +1,10 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { AppException } from '@app/common';
+import { AppConfig } from '../../config/configuration';
 import { BankDetailsInputDto, CreateStaffDto } from './dto/staff-input.dto';
 import { attentionReasons, averageLoad, experienceYears } from './staff-metrics';
+import { StaffService } from './staff.service';
 
 const errors = async <T extends object>(type: new () => T, plain: object) =>
   (await validate(plainToInstance(type, plain), { whitelist: true, forbidNonWhitelisted: true })).map(
@@ -72,5 +75,123 @@ describe('staff input rules', () => {
     expect(await errors(BankDetailsInputDto, { ...bank, account_no: '12AB' })).toEqual(['account_no']);
     expect(await errors(BankDetailsInputDto, { ...bank, pan: 'abcpv1234k' })).toEqual([]);
     expect(await errors(BankDetailsInputDto, { ...bank, pan: 'ABC1234' })).toEqual(['pan']);
+  });
+});
+
+describe('StaffService.insights', () => {
+  it('inner-joins st.user on every query so soft-deleted users match StaffService.list', async () => {
+    const builders: {
+      innerJoin: jest.Mock;
+      where: jest.Mock;
+      andWhere: jest.Mock;
+      setParameters: jest.Mock;
+      select: jest.Mock;
+      getRawMany: jest.Mock;
+      getCount: jest.Mock;
+    }[] = [];
+    const staffRepo = {
+      createQueryBuilder: jest.fn(() => {
+        const qb = {
+          innerJoin: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          andWhere: jest.fn().mockReturnThis(),
+          setParameters: jest.fn().mockReturnThis(),
+          select: jest.fn().mockReturnThis(),
+          getRawMany: jest.fn().mockResolvedValue([{ load: '12' }, { load: '18' }]),
+          getCount: jest.fn().mockResolvedValue(2),
+        };
+        builders.push(qb);
+        return qb;
+      }),
+    };
+    const yearsRepo = { findOneBy: jest.fn().mockResolvedValue({ id: 9 }) };
+    const service = new StaffService(
+      staffRepo as never,
+      {} as never,
+      {} as never,
+      yearsRepo as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+
+    const insights = await service.insights(1);
+    expect(insights).toEqual({
+      total_teachers: 2,
+      average_load: 15,
+      class_teachers: 2,
+      need_attention: 2,
+      total_staff: 2,
+      overloaded: 2,
+    });
+    expect(builders).toHaveLength(5);
+    for (const qb of builders) {
+      expect(qb.innerJoin).toHaveBeenCalledWith('st.user', 'u');
+      expect(qb.andWhere).toHaveBeenCalledWith(`st.status <> 'resigned'`);
+    }
+  });
+});
+
+describe('StaffService document format validation', () => {
+  const makeService = (mimeType: string) => {
+    const staffRepo = {
+      findOneBy: jest.fn().mockResolvedValue({ id: 42, school_id: 1 }),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    const docsRepo = {
+      create: jest.fn((value: object) => value),
+      save: jest.fn(async (value: object) => ({ id: 7, created_at: new Date(), ...value })),
+    };
+    const files = {
+      assertAttachable: jest.fn().mockResolvedValue({ id: 9, mime_type: mimeType }),
+      presentMany: jest.fn().mockResolvedValue(new Map()),
+    };
+    return new StaffService(
+      staffRepo as never,
+      docsRepo as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      files as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+    );
+  };
+
+  it('rejects Excel and Word files on staff document and crew renewal uploads', async () => {
+    await expect(
+      makeService('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').addDocument(1, 42, {
+        type: 'id_proof',
+        file_id: 9,
+      }),
+    ).rejects.toThrow(AppException);
+    await expect(
+      makeService('application/vnd.openxmlformats-officedocument.wordprocessingml.document').addDocument(1, 42, {
+        type: 'id_proof',
+        file_id: 9,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      makeService('application/msword').addRenewal(1, 42, {
+        type: 'driving_licence',
+        file_id: 9,
+        expiry_date: '2027-06-01',
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      makeService('application/pdf').addDocument(1, 42, { type: 'id_proof', file_id: 9 }),
+    ).resolves.toMatchObject({ id: 7, type: 'id_proof' });
+    await expect(makeService('image/jpeg').addDocument(1, 42, { type: 'id_proof', file_id: 9 })).resolves.toMatchObject(
+      { id: 7, type: 'id_proof' },
+    );
   });
 });

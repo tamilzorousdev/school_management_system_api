@@ -271,3 +271,225 @@ describe('StudentsService alumni status', () => {
     expect(repo.update).not.toHaveBeenCalled();
   });
 });
+
+describe('StudentsService progression rules', () => {
+  const service = new StudentsService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    { linkFor: () => null } as never,
+    {} as never,
+    { timeZone: 'Asia/Kolkata' } as AppConfig,
+    {} as never,
+  );
+  const check = (
+    others: object[],
+    year: { id: number; name: string; start_date: string },
+    targetClass: { name: string; grade_level: number },
+    status: 'studying' | 'promoted' | 'detained' = 'studying',
+  ) => {
+    const manager = { find: jest.fn().mockResolvedValue(others) } as unknown as EntityManager;
+    return (service as unknown as { assertProgression: (...args: unknown[]) => Promise<void> })
+      .assertProgression(manager, 30, year, targetClass, status)
+      .then(
+        () => 'ok',
+        (error: AppException) => (error.getResponse() as { code: string }).code,
+      );
+  };
+
+  it('rejects assigning a class below an earlier promoted year or above a future year', async () => {
+    const currentYear = { id: 2, name: '2026-27', start_date: '2026-06-01' };
+    expect(
+      await check(
+        [
+          {
+            academic_year: { name: '2025-26', start_date: '2025-06-02' },
+            school_class: { name: 'UKG', grade_level: 0 },
+            status: 'promoted',
+          },
+        ],
+        currentYear,
+        { name: 'LKG', grade_level: -1 },
+      ),
+    ).toBe('VALIDATION_FAILED');
+    expect(
+      await check(
+        [
+          {
+            academic_year: { name: '2027-28', start_date: '2027-06-01' },
+            school_class: { name: 'LKG', grade_level: -1 },
+            status: 'studying',
+          },
+        ],
+        currentYear,
+        { name: 'UKG', grade_level: 0 },
+      ),
+    ).toBe('VALIDATION_FAILED');
+    expect(
+      await check(
+        [
+          {
+            academic_year: { name: '2027-28', start_date: '2027-06-01' },
+            school_class: { name: '1', grade_level: 1 },
+            status: 'studying',
+          },
+        ],
+        currentYear,
+        { name: 'UKG', grade_level: 0 },
+        'promoted',
+      ),
+    ).toBe('ok');
+  });
+
+  it('marks future draft enrollments as upcoming and excludes active or closed years', async () => {
+    const studentsRepo = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 146,
+        school_id: 1,
+        admission_no: 'TZMS-2026-0126',
+        emis_number: null,
+        first_name: 'Aaradhana',
+        last_name: 'Senthilkumar',
+        gender: 'female',
+        dob: '2020-01-01',
+        status: 'active',
+        house: 'Red',
+        admission_date: '2026-06-01',
+        photo_file_id: null,
+        left_on: null,
+        blood_group: null,
+        address_line: null,
+        city: null,
+        pincode: null,
+        previous_school: null,
+        identification_marks: null,
+        is_specially_abled: false,
+        disability_category: null,
+        disability_percentage: null,
+        is_adopted: false,
+        community: null,
+        caste: null,
+        religion: null,
+        nationality: null,
+        mother_tongue: null,
+        community_certificate_no: null,
+        aadhaar_last4: null,
+        guardian_links: [],
+        emergency_contacts: [],
+        enrollments: [
+          {
+            academic_year_id: 1,
+            academic_year: {
+              id: 1,
+              name: '2025-26',
+              start_date: '2025-06-01',
+              is_current: false,
+              status: 'closed',
+            },
+            school_class: { id: 2, name: 'UKG' },
+            section: { id: 1, name: 'A' },
+            roll_no: 4,
+            status: 'promoted',
+          },
+          {
+            academic_year_id: 2,
+            academic_year: {
+              id: 2,
+              name: '2026-27',
+              start_date: '2026-06-01',
+              is_current: true,
+              status: 'active',
+            },
+            school_class: { id: 3, name: '1' },
+            section: { id: 2, name: 'A' },
+            roll_no: 2,
+            status: 'promoted',
+          },
+          {
+            academic_year_id: 3,
+            academic_year: {
+              id: 3,
+              name: '2027-28',
+              start_date: '2027-06-01',
+              is_current: false,
+              status: 'draft',
+            },
+            school_class: { id: 4, name: '2' },
+            section: null,
+            roll_no: null,
+            status: 'studying',
+          },
+          {
+            academic_year_id: 4,
+            academic_year: {
+              id: 4,
+              name: '2024-25',
+              start_date: '2024-06-01',
+              is_current: false,
+              status: 'draft',
+            },
+            school_class: { id: 1, name: 'LKG' },
+            section: null,
+            roll_no: null,
+            status: 'completed',
+          },
+        ],
+      }),
+    };
+    const dataSource = { query: jest.fn().mockResolvedValue([]) };
+    const yearsRepo = { findOneBy: jest.fn().mockResolvedValue(null) };
+    const getService = new StudentsService(
+      studentsRepo as never,
+      yearsRepo as never,
+      {} as never,
+      {} as never,
+      { linkFor: () => null } as never,
+      dataSource as never,
+      { timeZone: 'Asia/Kolkata' } as AppConfig,
+      {} as never,
+    );
+
+    const detail = await getService.get(1, 146);
+
+    expect(yearsRepo.findOneBy).not.toHaveBeenCalled();
+    expect(detail.history).toEqual([
+      {
+        academic_year: '2027-28',
+        class_name: '2',
+        section_name: null,
+        roll_no: null,
+        status: 'studying',
+        is_current: false,
+        is_upcoming: true,
+      },
+      {
+        academic_year: '2026-27',
+        class_name: '1',
+        section_name: 'A',
+        roll_no: 2,
+        status: 'promoted',
+        is_current: true,
+        is_upcoming: false,
+      },
+      {
+        academic_year: '2025-26',
+        class_name: 'UKG',
+        section_name: 'A',
+        roll_no: 4,
+        status: 'promoted',
+        is_current: false,
+        is_upcoming: false,
+      },
+      {
+        academic_year: '2024-25',
+        class_name: 'LKG',
+        section_name: null,
+        roll_no: null,
+        status: 'completed',
+        is_current: false,
+        is_upcoming: false,
+      },
+    ]);
+  });
+});

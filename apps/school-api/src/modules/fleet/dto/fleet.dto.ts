@@ -147,6 +147,18 @@ export class FleetLiveDto {
   vehicles: VehicleStatusDto[];
 }
 
+export const emptyFleetLive = (): FleetLiveDto => ({
+  total: 0,
+  moving: 0,
+  idle: 0,
+  parked: 0,
+  offline: 0,
+  harsh_events_today: 0,
+  low_fuel: 0,
+  engine_faults: 0,
+  vehicles: [],
+});
+
 export class PositionHistoryDto extends PositionDto {
   @ApiProperty({ example: '1203' })
   id: string;

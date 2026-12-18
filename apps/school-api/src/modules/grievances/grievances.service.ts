@@ -408,6 +408,9 @@ export class GrievancesService {
     if (!grievance) {
       throw AppException.notFound('Grievance ticket not found', 'GRIEVANCE_NOT_FOUND');
     }
+    if (grievance.status === 'resolved' || grievance.status === 'closed') {
+      throw AppException.conflict('Cannot reassign a resolved or closed grievance', 'GRIEVANCE_CLOSED');
+    }
 
     const targetUser = await this.users.findOne({ where: { id: dto.assigned_to_user_id } });
     if (!targetUser) {
@@ -502,7 +505,6 @@ export class GrievancesService {
     if (!grievance) {
       throw AppException.notFound('Grievance ticket not found', 'GRIEVANCE_NOT_FOUND');
     }
-
     const created = await this.timeline.save(
       this.timeline.create({
         school_id: schoolId,
@@ -586,7 +588,6 @@ export class GrievancesService {
     if (!grievance) {
       throw AppException.notFound('Grievance ticket not found', 'GRIEVANCE_NOT_FOUND');
     }
-
     const fromStatus = grievance.status;
     grievance.status = 'escalated';
     grievance.escalated_at = new Date();

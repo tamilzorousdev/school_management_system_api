@@ -54,6 +54,23 @@ const VIDEO_TYPES: Record<string, string> = {
   'video/webm': '.webm',
 };
 export const MEDIA_MAX_MB = 25;
+export const DOCUMENT_ATTACHMENT_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+const DOCUMENT_PURPOSES = new Set(['student_document', 'staff_document', 'vehicle_document']);
+
+export async function assertDocumentFile(
+  files: Pick<FilesService, 'assertAttachable'>,
+  fileId: number,
+  schoolId: number,
+  label: string,
+  field = 'file_id',
+): Promise<FileRecord> {
+  const file = await files.assertAttachable(fileId, schoolId, field);
+  if (file?.mime_type && !DOCUMENT_ATTACHMENT_MIMES.has(file.mime_type)) {
+    throw AppException.validation([{ field, message: `${label} must be a PDF or image (JPG, PNG or WEBP)` }]);
+  }
+  return file;
+}
+
 export const pdfImage = (buffer: Buffer, background = '#ffffff') =>
   sharp(buffer).flatten({ background }).jpeg({ quality: 85 }).toBuffer();
 
@@ -92,6 +109,12 @@ export class FilesService {
     if (!extension) {
       throw AppException.badRequest(
         'This file type is not allowed. Upload an image, PDF, Word, Excel, CSV, voice or video file.',
+        'FILE_TYPE_NOT_ALLOWED',
+      );
+    }
+    if (purpose && DOCUMENT_PURPOSES.has(purpose) && !DOCUMENT_ATTACHMENT_MIMES.has(mimeType)) {
+      throw AppException.badRequest(
+        'Unsupported file format. Upload a PDF or image (JPG, PNG, WEBP).',
         'FILE_TYPE_NOT_ALLOWED',
       );
     }

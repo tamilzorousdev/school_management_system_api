@@ -26,8 +26,15 @@ describe('bank account input', () => {
     const [single] = bankAccountsFrom(good);
     expect(single.ifsc).toBe('IDIB000T012');
     expect(single.account_no).toBe('6123456789');
-    expect(bankAccountsFrom([good, good])).toHaveLength(2);
+    expect(bankAccountsFrom([good, { ...good, account_no: '6123 4567 90' }])).toHaveLength(2);
     expect(bankAccountsFrom({ accounts: [good] })).toHaveLength(1);
+  });
+
+  it('refuses duplicate bank accounts in the same submission', () => {
+    expect(fieldsOf([good, good])).toEqual(['1.account_no']);
+    expect(fieldsOf({ accounts: [good, { ...good, ifsc: 'IDIB000T012', account_no: '6123456789' }] })).toEqual([
+      'accounts.1.account_no',
+    ]);
   });
 
   it('refuses a wrong IFSC and a short account number', () => {
@@ -48,7 +55,7 @@ describe('bank account input', () => {
     expect(
       fieldsOf([
         { ...good, is_primary: true },
-        { ...good, is_primary: true },
+        { ...good, account_no: '6123 4567 90', is_primary: true },
       ]),
     ).toEqual(['accounts']);
   });

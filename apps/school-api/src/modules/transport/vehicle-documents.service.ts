@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { AppException, AuthUser } from '@app/common';
 import { VerifyDocumentDto } from '../../shared/verification';
-import { FilesService } from '../files/files.service';
+import { assertDocumentFile, FilesService } from '../files/files.service';
 import { VehicleDocumentDto, VehicleDocumentInputDto } from './dto/transport.dto';
 import { VehicleExpiryKind } from './entities/expiry-alert.entity';
 import { VEHICLE_EXPIRY_FIELDS, VehicleDocument } from './entities/vehicle-document.entity';
@@ -32,7 +32,7 @@ export class VehicleDocumentsService {
 
   async add(schoolId: number, vehicleId: number, dto: VehicleDocumentInputDto): Promise<VehicleDocumentDto> {
     const vehicle = await this.vehicle(schoolId, vehicleId);
-    await this.files.assertAttachable(dto.file_id, schoolId);
+    await assertDocumentFile(this.files, dto.file_id, schoolId, 'Vehicle document');
     const kind = dto.type === 'other' ? null : (dto.type as VehicleExpiryKind);
     if (kind && !dto.expiry_date) {
       throw AppException.validation([{ field: 'expiry_date', message: 'Give the date this document is valid till' }]);

@@ -44,6 +44,16 @@ export function bankAccountsFrom(payload: unknown): BankDetailsInputDto[] {
     return account;
   });
   if (errors.length) throw AppException.validation(errors);
+  const seen = new Set<string>();
+  accounts.forEach((account, index) => {
+    const key = `${account.ifsc}::${account.account_no}`;
+    if (seen.has(key)) {
+      errors.push({ field: `${prefix(index)}account_no`, message: 'This bank account is already added' });
+    } else {
+      seen.add(key);
+    }
+  });
+  if (errors.length) throw AppException.validation(errors);
   if (accounts.filter((account) => account.is_primary).length > 1) {
     throw AppException.validation([{ field: 'accounts', message: 'Only one account can be the primary account' }]);
   }

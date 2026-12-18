@@ -1,9 +1,21 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { IsCalendarDateTime, IsDateOnly, IsNullableDate, isCalendarDate } from './dates';
+import {
+  IsCalendarDateTime,
+  IsDateOnly,
+  IsNullableDate,
+  isCalendarDate,
+  isNotFutureDate,
+  todayIn,
+} from './dates';
 import { AcademicYearInputDto, HolidayInputDto } from '../modules/setup/dto/setup.dto';
-import { CreateStudentDto } from '../modules/students/dto/student-input.dto';
+import {
+  AdmissionInputDto,
+  CreateStudentDto,
+  UpdateAdmissionDto,
+  UpdateStudentDto,
+} from '../modules/students/dto/student-input.dto';
 import { PromotionDto } from '../modules/student-lifecycle/dto/lifecycle.dto';
 import { UpdateAlumniDto } from '../modules/alumni/dto/alumni.dto';
 import { SpecialClassInputDto, SpecialRosterQueryDto } from '../modules/performance/dto/performance.dto';
@@ -213,5 +225,57 @@ describe('Group A/B/C DTO boundary fixes', () => {
     expect(await errorFields(plainToInstance(UpdateQuizPermissionsDto, { permitted_user_ids: ['a'] }))).toEqual([
       'permitted_user_ids',
     ]);
+  });
+
+  it('rejects future dob on student and admission DTOs without blocking future events or holidays', async () => {
+    const today = todayIn('Asia/Kolkata');
+    const tomorrow = todayIn('Asia/Kolkata', new Date(Date.now() + 86_400_000));
+
+    expect(isNotFutureDate(today, 'Asia/Kolkata')).toBe(true);
+    expect(isNotFutureDate(tomorrow, 'Asia/Kolkata')).toBe(false);
+
+    const baseStudent = {
+      first_name: 'Kavin',
+      gender: 'male',
+      class_id: 1,
+      guardians: [{ name: 'Lakshmi', mobile: '9876543210', relation: 'mother' }],
+    };
+    const baseAdmission = {
+      class_id: 1,
+      first_name: 'Nila',
+      gender: 'female',
+      guardian_name: 'Selvi Murugan',
+      guardian_mobile: '9876543210',
+      guardian_relation: 'mother',
+    };
+
+    for (const dto of [
+      plainToInstance(CreateStudentDto, { ...baseStudent, dob: tomorrow }),
+      plainToInstance(CreateStudentDto, { ...baseStudent, dob: '2030-01-01' }),
+      plainToInstance(UpdateStudentDto, { dob: tomorrow }),
+      plainToInstance(AdmissionInputDto, { ...baseAdmission, dob: '2030-01-01' }),
+      plainToInstance(UpdateAdmissionDto, { dob: tomorrow }),
+    ]) {
+      const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
+      expect(errors.map((e) => e.property)).toEqual(['dob']);
+      expect(Object.values(errors[0].constraints ?? {})).toEqual(['dob cannot be in the future']);
+    }
+
+    const impossibleErrors = await validate(plainToInstance(CreateStudentDto, { ...baseStudent, dob: '2015-02-30' }), {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    expect(impossibleErrors.map((e) => e.property)).toEqual(['dob']);
+    expect(Object.values(impossibleErrors[0].constraints ?? {})).toEqual(['dob must be a date in YYYY-MM-DD format']);
+
+    for (const dto of [
+      plainToInstance(CreateStudentDto, { ...baseStudent, dob: today }),
+      plainToInstance(UpdateStudentDto, { dob: '2016-02-29' }),
+      plainToInstance(AdmissionInputDto, { ...baseAdmission, dob: today }),
+      plainToInstance(UpdateAdmissionDto, { dob: '2016-02-29' }),
+      plainToInstance(HolidayInputDto, { name: 'Break', date: tomorrow }),
+    ]) {
+      expect(await errorFields(dto)).toEqual([]);
+    }
   });
 });

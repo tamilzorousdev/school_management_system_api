@@ -16,6 +16,7 @@ import {
 import { GateEvent, GatePass } from './entities/gate.entity';
 import { GateCoreService } from './gate-core.service';
 import { GatePassesService } from './gate-passes.service';
+import { visitInOutTimes } from './gate.logic';
 import { GateVisitsService, PURPOSE_LABELS } from './gate-visits.service';
 
 export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -193,14 +194,6 @@ export class GateBoardService {
 
   async visitsFile(schoolId: number, query: VisitQueryDto): Promise<StreamableFile> {
     const page = await this.visits.list(schoolId, Object.assign(query, { page: 1, limit: 5000 }));
-    const time = (value: Date | null) =>
-      value
-        ? new Date(value).toLocaleTimeString('en-IN', {
-            timeZone: this.core.timeZone,
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-        : '';
     return this.workbook(
       'visitors',
       'Visitors',
@@ -218,20 +211,23 @@ export class GateBoardService {
         'Out',
         'Vehicle',
       ],
-      page.items.map((row) => [
-        row.visit_no,
-        row.visit_date,
-        row.name,
-        row.mobile,
-        PURPOSE_LABELS[row.purpose] ?? row.purpose,
-        row.company ?? '',
-        row.people_count,
-        row.host?.name ?? 'Office',
-        row.status,
-        time(row.checked_in_at),
-        time(row.checked_out_at),
-        row.vehicle_no ?? '',
-      ]),
+      page.items.map((row) => {
+        const { inTime, outTime } = visitInOutTimes(row, this.core.timeZone);
+        return [
+          row.visit_no,
+          row.visit_date,
+          row.name,
+          row.mobile,
+          PURPOSE_LABELS[row.purpose] ?? row.purpose,
+          row.company ?? '',
+          row.people_count,
+          row.host?.name ?? 'Office',
+          row.status,
+          inTime,
+          outTime,
+          row.vehicle_no ?? '',
+        ];
+      }),
     );
   }
 

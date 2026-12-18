@@ -179,6 +179,11 @@ export class CreateQuizDto {
   @IsIn(['draft', 'approved'])
   status?: QuizStatus;
 
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  allow_duplicate?: boolean;
+
   @ApiProperty({ type: [QuizQuestionInputDto] })
   @IsArray()
   @ArrayMinSize(1)
@@ -251,6 +256,11 @@ export class UpdateQuizDto {
   @IsOptional()
   @IsIn(['draft', 'approved'])
   status?: QuizStatus;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  allow_duplicate?: boolean;
 
   @ApiPropertyOptional({ type: [QuizQuestionInputDto] })
   @IsOptional()

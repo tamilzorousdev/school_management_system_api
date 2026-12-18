@@ -286,6 +286,16 @@ export class StudentsService {
       enrollments.find((enrollment) =>
         viewing ? enrollment.academic_year_id === viewing : enrollment.academic_year?.is_current,
       ) ?? null;
+    const enrolledActiveStartDate =
+      enrollments.find((enrollment) => enrollment.academic_year?.is_current)?.academic_year?.start_date ?? null;
+    const hasDraftEnrollment = enrollments.some(
+      (enrollment) => !enrollment.academic_year?.is_current && enrollment.academic_year?.status === 'draft',
+    );
+    const activeStartDate =
+      enrolledActiveStartDate ??
+      (hasDraftEnrollment
+        ? ((await this.years.findOneBy({ school_id: schoolId, is_current: true }))?.start_date ?? null)
+        : null);
     const listed: ListedStudent = Object.assign(student, {
       current,
       current_class: current?.school_class ?? null,
@@ -359,14 +369,20 @@ export class StudentsService {
           ? [sibling.class_name, sibling.section_name].filter(Boolean).join(' - ')
           : null,
       })),
-      history: enrollments.map((enrollment) => ({
-        academic_year: enrollment.academic_year?.name ?? '',
-        class_name: enrollment.school_class?.name ?? '',
-        section_name: enrollment.section?.name ?? null,
-        roll_no: enrollment.roll_no,
-        status: enrollment.status,
-        is_current: Boolean(enrollment.academic_year?.is_current),
-      })),
+      history: enrollments.map((enrollment) => {
+        const year = enrollment.academic_year;
+        const isCurrent = Boolean(year?.is_current);
+        return {
+          academic_year: year?.name ?? '',
+          class_name: enrollment.school_class?.name ?? '',
+          section_name: enrollment.section?.name ?? null,
+          roll_no: enrollment.roll_no,
+          status: enrollment.status,
+          is_current: isCurrent,
+          is_upcoming:
+            !isCurrent && year?.status === 'draft' && (!activeStartDate || year.start_date > activeStartDate),
+        };
+      }),
       emergency_contacts: (student.emergency_contacts ?? []).map(({ id: contactId, name, relation, mobile }) => ({
         id: contactId,
         name,
@@ -442,9 +458,10 @@ export class StudentsService {
       if (rollNo && !sectionId) {
         throw AppException.badRequest('Choose a section before giving a roll number', 'ROLL_NEEDS_SECTION');
       }
-      await this.assertClass(manager, schoolId, dto.class_id);
+      const targetClass = await this.assertClass(manager, schoolId, dto.class_id);
       await this.assertPlacement(manager, schoolId, year.id, dto.class_id, sectionId, rollNo, id);
       const existing = await manager.findOneBy(StudentEnrollment, { student_id: id, academic_year_id: year.id });
+      await this.assertProgression(manager, id, year, targetClass, existing?.status ?? 'studying');
       await manager.save(
         manager.merge(StudentEnrollment, existing ?? manager.create(StudentEnrollment), {
           school_id: schoolId,
@@ -582,9 +599,55 @@ export class StudentsService {
     return year;
   }
 
-  private async assertClass(manager: EntityManager, schoolId: number, classId: number): Promise<void> {
-    if (!(await manager.exists(SchoolClass, { where: { id: classId, school_id: schoolId } }))) {
-      throw AppException.notFound('Class not found', 'CLASS_NOT_FOUND');
+  private async assertClass(manager: EntityManager, schoolId: number, classId: number): Promise<SchoolClass> {
+    const schoolClass = await manager.findOneBy(SchoolClass, { id: classId, school_id: schoolId });
+    if (!schoolClass) throw AppException.notFound('Class not found', 'CLASS_NOT_FOUND');
+    return schoolClass;
+  }
+
+  private async assertProgression(
+    manager: EntityManager,
+    studentId: number,
+    year: AcademicYear,
+    targetClass: SchoolClass,
+    currentStatus: StudentEnrollment['status'],
+  ): Promise<void> {
+    const others = await manager.find(StudentEnrollment, {
+      where: { student_id: studentId, academic_year_id: Not(year.id) },
+      relations: { academic_year: true, school_class: true },
+    });
+    const sorted = [...others].sort((a, b) =>
+      (a.academic_year?.start_date ?? '').localeCompare(b.academic_year?.start_date ?? ''),
+    );
+    const previous = sorted.filter((row) => (row.academic_year?.start_date ?? '') < year.start_date).at(-1);
+    if (previous?.school_class) {
+      const invalid =
+        previous.status === 'promoted'
+          ? targetClass.grade_level <= previous.school_class.grade_level
+          : targetClass.grade_level < previous.school_class.grade_level;
+      if (invalid) {
+        throw AppException.validation([
+          {
+            field: 'class_id',
+            message: `Cannot place student in Class ${targetClass.name} after Class ${previous.school_class.name} in ${previous.academic_year?.name ?? ''}`,
+          },
+        ]);
+      }
+    }
+    const next = sorted.find((row) => (row.academic_year?.start_date ?? '') > year.start_date);
+    if (next?.school_class) {
+      const invalidNext =
+        currentStatus === 'promoted'
+          ? targetClass.grade_level >= next.school_class.grade_level
+          : targetClass.grade_level > next.school_class.grade_level;
+      if (invalidNext) {
+        throw AppException.validation([
+          {
+            field: 'class_id',
+            message: `Cannot place student in Class ${targetClass.name} in ${year.name} above ${next.academic_year?.name ?? ''} Class ${next.school_class.name}`,
+          },
+        ]);
+      }
     }
   }
 

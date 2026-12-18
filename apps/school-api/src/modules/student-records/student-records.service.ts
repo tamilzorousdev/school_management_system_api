@@ -5,7 +5,7 @@ import { AppException, AuthUser } from '@app/common';
 import { appConfig, AppConfig } from '../../config/configuration';
 import { todayIn } from '../../shared/dates';
 import { VerifyDocumentDto } from '../../shared/verification';
-import { FilesService } from '../files/files.service';
+import { assertDocumentFile, FilesService } from '../files/files.service';
 import { Student } from '../students/entities/student.entity';
 import { User } from '../users/entities/user.entity';
 import {
@@ -101,7 +101,7 @@ export class StudentRecordsService {
 
   async addDocument(schoolId: number, studentId: number, dto: StudentDocumentInputDto): Promise<StudentDocumentDto> {
     await this.assertStudent(schoolId, studentId);
-    await this.files.assertAttachable(dto.file_id, schoolId);
+    await assertDocumentFile(this.files, dto.file_id, schoolId, 'Student document');
     const saved = await this.documents.save(
       this.documents.create({
         school_id: schoolId,
@@ -124,7 +124,7 @@ export class StudentRecordsService {
   ): Promise<StudentDocumentDto> {
     const document = await this.findDocument(schoolId, studentId, documentId);
     if (dto.file_id && dto.file_id !== document.file_id) {
-      await this.files.assertAttachable(dto.file_id, schoolId);
+      await assertDocumentFile(this.files, dto.file_id, schoolId, 'Student document');
       Object.assign(document, { status: 'pending', remarks: null, verified_by: null, verified_at: null });
     }
     Object.assign(document, dto);

@@ -127,6 +127,7 @@ export const storageConfig = registerAs('storage', () => ({
 }));
 
 export const telematicsConfig = registerAs('telematics', () => ({
+  liveEnabled: process.env.TELEMATICS_LIVE_ENABLED === 'true',
   url: (process.env.TELEMATICS_API_URL ?? '').replace(/\/$/, ''),
   apiKey: process.env.TELEMATICS_API_KEY ?? '',
   timeoutMs: Number(process.env.TELEMATICS_TIMEOUT_MS ?? 5000),

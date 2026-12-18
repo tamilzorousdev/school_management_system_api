@@ -61,7 +61,8 @@ export class AssignmentsService {
       this.dataSource.query(
         `SELECT st.user_id, u.name, st.department, st.max_periods_per_week
          FROM staff st JOIN users u ON u.id = st.user_id
-         WHERE st.school_id = $1 AND st.deleted_at IS NULL AND st.status <> 'resigned' AND st.staff_type = 'teaching'
+         WHERE st.school_id = $1 AND st.deleted_at IS NULL AND u.deleted_at IS NULL
+           AND st.status <> 'resigned' AND st.staff_type = 'teaching'
          ORDER BY u.name`,
         [schoolId],
       ) as Promise<{ user_id: number; name: string; department: string | null; max_periods_per_week: number }[]>,

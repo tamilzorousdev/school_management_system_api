@@ -19,7 +19,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto, toBoolean } from '@app/common';
-import { IsDateOnly } from '../../../shared/dates';
+import { IsDateOnly, IsNotFutureDate } from '../../../shared/dates';
 import { COMMUNITIES, Community, IdentityInputDto, RELIGIONS, Religion } from '../../../shared/identity';
 import { IsMobile, MOBILE_PATTERN, normalizeMobile } from '../../../shared/mobile';
 import { LANGUAGES, Language } from '../../users/entities/user.entity';
@@ -136,6 +136,7 @@ export class StudentProfileDto extends IdentityInputDto {
   last_name?: string | null;
 
   @IsDateOnly('2015-04-12')
+  @IsNotFutureDate()
   dob: string;
 
   @ApiProperty({ enum: GENDERS })
@@ -470,6 +471,7 @@ export class AdmissionInputDto {
   last_name?: string | null;
 
   @IsDateOnly('2016-02-20')
+  @IsNotFutureDate()
   dob: string;
 
   @ApiProperty({ enum: GENDERS })

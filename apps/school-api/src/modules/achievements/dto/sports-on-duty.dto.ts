@@ -121,6 +121,13 @@ export class SportsOnDutyQueryDto {
   @Type(() => Number)
   @IsInt()
   section_id?: number;
+
+  @ApiPropertyOptional({ example: 'Football' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @Length(1, 80)
+  sport_name?: string;
 }
 
 export class SportsOnDutyStudentDto {

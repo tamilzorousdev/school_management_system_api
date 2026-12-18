@@ -15,6 +15,14 @@ import { boardScaleFor, sortScaleTiers } from './exam-results';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+export function formatHallLabel(hallName: string, building?: string | null, floor?: string | null): string {
+  const details = [building, floor]
+    .map((part) => (typeof part === 'string' ? part.trim() : ''))
+    .filter(Boolean)
+    .join(', ');
+  return details ? `${hallName} (${details})` : hallName;
+}
+
 function formatExamDate(value?: string | Date | null): string {
   if (!value) return 'TBA';
   if (value instanceof Date) {
@@ -393,7 +401,7 @@ export class ExamHallsService {
     return this.dataSource.query(
       `SELECT i.id, i.exam_id, i.hall_id, h.name as hall_name,
               i.teacher_user_id, u.name as teacher_name, u.mobile as teacher_phone,
-              i.exam_date, i.session
+              TO_CHAR(i.exam_date, 'YYYY-MM-DD') as exam_date, i.session
        FROM exam_invigilators i
        JOIN exam_halls h ON h.id = i.hall_id
        JOIN users u ON u.id = i.teacher_user_id
@@ -417,13 +425,46 @@ export class ExamHallsService {
     );
     if (!teacher) throw AppException.notFound('Teacher not found', 'TEACHER_NOT_FOUND');
 
-    const [created] = await this.dataSource.query(
-      `INSERT INTO exam_invigilators (school_id, exam_id, hall_id, teacher_user_id, exam_date, session)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
-      [schoolId, examId, dto.hall_id, dto.teacher_user_id, dto.exam_date, dto.session ?? 'Morning'],
+    const session = dto.session?.trim() || 'Morning';
+    const [existing] = await this.dataSource.query(
+      `SELECT id, hall_id FROM exam_invigilators
+       WHERE school_id = $1 AND exam_id = $2 AND teacher_user_id = $3 AND exam_date = $4
+         AND LOWER(session) = LOWER($5) AND deleted_at IS NULL
+       LIMIT 1`,
+      [schoolId, examId, dto.teacher_user_id, dto.exam_date, session],
     );
-    return created;
+    if (existing) {
+      if (Number(existing.hall_id) === Number(dto.hall_id)) {
+        throw AppException.conflict(
+          'This teacher is already assigned to this hall for the selected exam date and session',
+          'INVIGILATOR_DUPLICATE',
+        );
+      }
+      throw AppException.conflict(
+        'This teacher is already assigned to another hall for the selected exam date and session',
+        'INVIGILATOR_CONFLICT',
+      );
+    }
+
+    try {
+      const [created] = await this.dataSource.query(
+        `INSERT INTO exam_invigilators (school_id, exam_id, hall_id, teacher_user_id, exam_date, session)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, school_id, exam_id, hall_id, teacher_user_id,
+                   TO_CHAR(exam_date, 'YYYY-MM-DD') as exam_date, session,
+                   created_at, updated_at, deleted_at`,
+        [schoolId, examId, dto.hall_id, dto.teacher_user_id, dto.exam_date, session],
+      );
+      return created;
+    } catch (error: unknown) {
+      if ((error as { code?: string })?.code === '23505') {
+        throw AppException.conflict(
+          'This invigilator duty already exists for the selected exam date and session',
+          'INVIGILATOR_DUPLICATE',
+        );
+      }
+      throw error;
+    }
   }
 
   async deleteInvigilator(schoolId: number, examId: number, invigilatorId: number): Promise<void> {
@@ -438,7 +479,7 @@ export class ExamHallsService {
 
   async getTeacherInvigilations(schoolId: number, teacherUserId: number) {
     return this.dataSource.query(
-      `SELECT i.id, i.exam_date, i.session, e.id as exam_id, e.name as exam_name,
+      `SELECT i.id, TO_CHAR(i.exam_date, 'YYYY-MM-DD') as exam_date, i.session, e.id as exam_id, e.name as exam_name,
               h.id as hall_id, h.name as hall_name, h.building, h.floor
        FROM exam_invigilators i
        JOIN exams e ON e.id = i.exam_id AND e.deleted_at IS NULL
@@ -647,7 +688,7 @@ export class ExamHallsService {
         .text('ASSIGNED EXAM HALL & SEAT', 60, curY + 8);
       doc.font('Helvetica').fontSize(9).fillColor('#111827');
       const hallText = ticket.seating
-        ? `${ticket.seating.hall_name} (${ticket.seating.building ?? ''} ${ticket.seating.floor ?? ''})`
+        ? formatHallLabel(ticket.seating.hall_name, ticket.seating.building, ticket.seating.floor)
         : 'Not Allocated';
       const seatText = ticket.seating ? ticket.seating.seat_number : '—';
       doc.text(`Exam Hall: ${hallText}`, 60, curY + 26);

@@ -185,3 +185,35 @@ export function isPassOverdue(
 export function returnAfterStart(expectedLocal: string, passDate: string, fromTime: string): boolean {
   return expectedLocal.slice(0, 16) > `${passDate}T${fromTime}`;
 }
+
+export function isPastLeaveTime(passDate: string, fromTime: string, today: string, nowTime: string): boolean {
+  return passDate < today || (passDate === today && toMinutes(fromTime) < toMinutes(nowTime));
+}
+
+export function visitInOutTimes(
+  row: {
+    status: VisitStatus;
+    checked_in_at: Date | null;
+    checked_out_at: Date | null;
+    expected_from: string | null;
+    expected_until: string | null;
+  },
+  timeZone: string,
+): { inTime: string; outTime: string } {
+  const format = (value: Date | null) =>
+    value
+      ? new Date(value).toLocaleTimeString('en-IN', {
+          timeZone,
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '';
+  return {
+    inTime: row.checked_in_at ? format(row.checked_in_at) : (row.expected_from ?? ''),
+    outTime: row.checked_out_at
+      ? format(row.checked_out_at)
+      : row.checked_in_at && row.status === 'inside'
+        ? 'Inside'
+        : (row.expected_until ?? ''),
+  };
+}

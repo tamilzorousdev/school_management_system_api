@@ -422,6 +422,16 @@ export class StudentLifecycleService {
       if (classes.length !== new Set([dto.from_class_id, dto.to_class_id]).size) {
         throw AppException.notFound('Class not found', 'CLASS_NOT_FOUND');
       }
+      const fromClass = classes.find((item) => item.id === dto.from_class_id)!;
+      const toClass = classes.find((item) => item.id === dto.to_class_id)!;
+      if (toClass.id === fromClass.id || toClass.grade_level <= fromClass.grade_level) {
+        throw AppException.validation([
+          {
+            field: 'to_class_id',
+            message: `Next class must be higher than Class ${fromClass.name}. Untick students who should repeat the same class.`,
+          },
+        ]);
+      }
       if (dto.from_section_id) {
         const fromSection = await manager.findOneBy(Section, { id: dto.from_section_id, school_id: schoolId });
         if (!fromSection) throw AppException.notFound('Section not found', 'SECTION_NOT_FOUND');

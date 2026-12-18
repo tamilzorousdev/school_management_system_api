@@ -67,6 +67,26 @@ export function IsNullableDate(example = '2026-06-01') {
   );
 }
 
+export function isNotFutureDate(value: unknown, timeZone = process.env.APP_TIMEZONE ?? 'Asia/Kolkata'): boolean {
+  return isCalendarDate(value) && value <= todayIn(timeZone);
+}
+
+export function IsNotFutureDate(message = '$property cannot be in the future'): PropertyDecorator {
+  return (target: object, propertyName: string | symbol) => {
+    registerDecorator({
+      name: 'isNotFutureDate',
+      target: target.constructor,
+      propertyName: String(propertyName),
+      options: { message },
+      validator: {
+        // Let @IsCalendarDate report missing/malformed dates without adding a duplicate future-date error.
+        validate: (value: unknown) =>
+          !isCalendarDate(value) || value <= todayIn(process.env.APP_TIMEZONE ?? 'Asia/Kolkata'),
+      },
+    });
+  };
+}
+
 export function todayIn(timeZone: string, now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
