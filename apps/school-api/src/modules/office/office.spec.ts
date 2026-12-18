@@ -15,6 +15,7 @@ import {
   spanActive,
   wingOfClass,
 } from './office.logic';
+import { OfficeService } from './office.service';
 import { WingScopeInterceptor } from './wing-scope.interceptor';
 
 const classes = [
@@ -176,5 +177,36 @@ describe('WingScopeInterceptor', () => {
       seen(),
     );
     expect(admin.classIdsFor).not.toHaveBeenCalled();
+  });
+});
+
+describe('OfficeService.me', () => {
+  const makeService = (staffRows: Array<{ id: number }>) => {
+    const scope = {
+      activeWingIds: jest.fn().mockResolvedValue([]),
+      wings: jest.fn().mockResolvedValue([{ id: 1, name: 'Primary' }]),
+      today: jest.fn().mockReturnValue('2026-12-18'),
+    };
+    const dataSource = { query: jest.fn().mockResolvedValue(staffRows) };
+    return new OfficeService(
+      {} as never,
+      {} as never,
+      {} as never,
+      scope as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      dataSource as never,
+    );
+  };
+
+  it('sets can_check_in true when user has an active staff record and false for non-staff', async () => {
+    const staffSvc = makeService([{ id: 14 }]);
+    const resStaff = await staffSvc.me({ id: 9, roles: ['AO'], permissions: [] } as never, 1);
+    expect(resStaff.can_check_in).toBe(true);
+
+    const adminSvc = makeService([]);
+    const resSuper = await adminSvc.me({ id: 1, roles: ['SUPER_ADMIN'], permissions: [] } as never, 1);
+    expect(resSuper.can_check_in).toBe(false);
   });
 });

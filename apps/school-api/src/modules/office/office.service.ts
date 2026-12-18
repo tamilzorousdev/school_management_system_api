@@ -98,13 +98,20 @@ export class OfficeService {
   ) {}
 
   async me(user: AuthUser, schoolId: number): Promise<OfficeMeDto> {
-    const limited = isWingLimitedRole(user.roles) ? await this.scope.activeWingIds(schoolId, user.id) : [];
-    const wings = await this.scope.wings(schoolId);
+    const [limited, wings, staffRows] = await Promise.all([
+      isWingLimitedRole(user.roles) ? this.scope.activeWingIds(schoolId, user.id) : Promise.resolve([]),
+      this.scope.wings(schoolId),
+      this.dataSource.query<Array<{ id: number }>>(
+        `SELECT id FROM staff WHERE school_id = $1 AND user_id = $2 AND status <> 'resigned' AND deleted_at IS NULL LIMIT 1`,
+        [schoolId, user.id],
+      ),
+    ]);
     const isHead = isWingLimitedRole(user.roles) && !limited.length;
     return {
       is_limited: limited.length > 0,
       is_head_ao: isHead,
       can_monitor: !limited.length && user.permissions.includes(PERMISSIONS.OFFICE_MONITOR),
+      can_check_in: Array.isArray(staffRows) && staffRows.length > 0,
       wings: wings
         .filter((wing) => !limited.length || limited.includes(wing.id))
         .map((wing) => ({ id: wing.id, name: wing.name })),
