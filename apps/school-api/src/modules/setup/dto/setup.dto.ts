@@ -20,6 +20,7 @@ import {
 } from 'class-validator';
 import { ListQueryDto, toBoolean } from '@app/common';
 import { IsCalendarDate, IsDateOnly } from '../../../shared/dates';
+import { HAS_LETTER_PATTERN } from '../../../shared/names';
 import { RefDto } from '../../students/dto/student-response.dto';
 import { ACADEMIC_YEAR_STATUSES, AcademicYearStatus } from '../entities/academic-year.entity';
 import { HOLIDAY_TYPES, HolidayType } from '../entities/holiday.entity';
@@ -383,6 +384,7 @@ export class HolidayInputDto {
   @Transform(trim)
   @IsString()
   @Length(2, 120)
+  @Matches(HAS_LETTER_PATTERN, { message: 'name must contain at least one letter' })
   name: string;
 
   @ApiPropertyOptional({ enum: HOLIDAY_TYPES, default: 'holiday' })

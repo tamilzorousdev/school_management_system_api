@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { AppException, AuthUser } from '@app/common';
@@ -261,7 +261,10 @@ export class AcademicYearsService {
   }
 
   private assertRange(start: string, end: string): void {
-    if (end <= start) throw AppException.badRequest('end_date must be after start_date', 'INVALID_DATE_RANGE');
+    if (end <= start) {
+      const message = 'End date must be after the start date';
+      throw new AppException(HttpStatus.BAD_REQUEST, message, 'INVALID_DATE_RANGE', [{ field: 'end_date', message }]);
+    }
   }
 
   private assertTerm(year: AcademicYear, start: string, end: string): void {

@@ -1,4 +1,8 @@
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { AppException, AuthUser } from '@app/common';
+import { CreateGrievanceDto } from './dto/grievance.dto';
 import { Grievance } from './entities/grievance.entity';
 import {
   computeSlaDueDate,
@@ -72,6 +76,43 @@ describe('Grievances logic', () => {
     it('parses ticket sequence number', () => {
       expect(parseTicketSequence('GRV-2026-0005')).toBe(5);
       expect(parseTicketSequence('invalid')).toBeNull();
+    });
+  });
+
+  describe('CreateGrievanceDto validation', () => {
+    const base = {
+      complainant_type: 'parent',
+      category: 'transport',
+      priority: 'high',
+      subject: 'Bus delay on route 4',
+      description: 'Bus arrived 45 minutes late without prior intimation.',
+    };
+
+    it('rejects numeric-only complainant_name and invalid complainant_mobile', async () => {
+      const dto = plainToInstance(CreateGrievanceDto, {
+        ...base,
+        complainant_name: '123456',
+        complainant_mobile: 'notaphone',
+      });
+      const errors = await validate(dto);
+      const props = errors.map((e) => e.property);
+      expect(props).toEqual(expect.arrayContaining(['complainant_name', 'complainant_mobile']));
+    });
+
+    it('accepts valid 10-digit Indian mobile, blank optionals, and lettered names', async () => {
+      const withDetails = plainToInstance(CreateGrievanceDto, {
+        ...base,
+        complainant_name: 'Ramesh Kumar',
+        complainant_mobile: '+91 9876543210',
+      });
+      expect(await validate(withDetails)).toHaveLength(0);
+
+      const withBlankOptionals = plainToInstance(CreateGrievanceDto, {
+        ...base,
+        complainant_name: '   ',
+        complainant_mobile: '',
+      });
+      expect(await validate(withBlankOptionals)).toHaveLength(0);
     });
   });
 

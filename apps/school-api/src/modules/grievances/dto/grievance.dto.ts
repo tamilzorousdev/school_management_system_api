@@ -1,7 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
 import { ListQueryDto } from '@app/common';
+import { MOBILE_PATTERN, normalizeMobile } from '../../../shared/mobile';
+import { HAS_LETTER_PATTERN } from '../../../shared/names';
 import {
   COMPLAINANT_TYPES,
   ComplainantType,
@@ -14,6 +27,9 @@ import {
 } from '../entities/grievance.entity';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+const emptyToNull = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && value.trim() === '' ? null : typeof value === 'string' ? value.trim() : value;
+const notNull = (_object: unknown, value: unknown) => value !== null;
 const toBoolean = ({ value }: { value: unknown }) => value === 'true' || value === true || value === 1 || value === '1';
 
 export class GrievanceQueryDto extends ListQueryDto {
@@ -52,16 +68,22 @@ export class CreateGrievanceDto {
 
   @ApiPropertyOptional({ example: 'Senthil Nathan' })
   @IsOptional()
-  @Transform(trim)
+  @Transform(emptyToNull)
+  @ValidateIf(notNull)
   @IsString()
   @MaxLength(150)
+  @Matches(HAS_LETTER_PATTERN, { message: 'complainant_name must contain at least one letter' })
   complainant_name?: string | null;
 
   @ApiPropertyOptional({ example: '9876543210' })
   @IsOptional()
-  @Transform(trim)
+  @Transform(({ value }) => {
+    if (typeof value === 'string' && value.trim() === '') return null;
+    return value === null ? null : normalizeMobile(value);
+  })
+  @ValidateIf(notNull)
   @IsString()
-  @MaxLength(20)
+  @Matches(MOBILE_PATTERN, { message: 'complainant_mobile must be a valid 10-digit Indian mobile number' })
   complainant_mobile?: string | null;
 
   @ApiPropertyOptional({ example: 12 })
