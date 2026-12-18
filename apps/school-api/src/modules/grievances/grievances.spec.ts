@@ -1,3 +1,5 @@
+import { AppException, AuthUser } from '@app/common';
+import { Grievance } from './entities/grievance.entity';
 import {
   computeSlaDueDate,
   defaultSlaHours,
@@ -5,6 +7,7 @@ import {
   isSlaBreached,
   parseTicketSequence,
 } from './grievances.logic';
+import { GrievancesService } from './grievances.service';
 
 describe('Grievances logic', () => {
   describe('defaultSlaHours', () => {
@@ -69,6 +72,31 @@ describe('Grievances logic', () => {
     it('parses ticket sequence number', () => {
       expect(parseTicketSequence('GRV-2026-0005')).toBe(5);
       expect(parseTicketSequence('invalid')).toBeNull();
+    });
+  });
+
+  describe('assign guard', () => {
+    it.each(['resolved', 'closed'] as const)('rejects reassigning a %s grievance', async (status) => {
+      const repo = {
+        findOne: jest.fn().mockResolvedValue({ id: 9, school_id: 1, status } as Grievance),
+      };
+      const service = new GrievancesService(
+        {} as never,
+        repo as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const actor = { id: 1, name: 'Admin', school_id: 1, roles: ['ADMIN'], permissions: [] } as unknown as AuthUser;
+
+      const err = await service.assign(1, 9, { assigned_to_user_id: 2 }, actor).catch((caught: AppException) => caught);
+
+      expect(err).toBeInstanceOf(AppException);
+      expect((err as AppException).getStatus()).toBe(409);
+      expect((err as AppException).getResponse()).toMatchObject({ code: 'GRIEVANCE_CLOSED' });
     });
   });
 });
